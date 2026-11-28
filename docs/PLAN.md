@@ -132,7 +132,7 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 - [x] 3. Repositories and pure money/period functions with tests
 - [x] 4. Onboarding
 - [x] 5. Wallet management
-- [ ] 6. Transaction CRUD with splits, tags, receipts, transfers
+- [x] 6. Transaction CRUD with splits, tags, receipts, transfers
 - [ ] 7. Transactions list with search and filter
 - [ ] 8. Budgets and safe to spend
 - [ ] 9. Dashboard

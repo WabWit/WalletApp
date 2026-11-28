@@ -17,6 +17,7 @@ import com.pesobudget.app.domain.money.ZeroingTransfer
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.screens.addedit.AddEditScreen
+import com.pesobudget.app.ui.screens.history.HistoryScreen
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoriesScreen
@@ -44,7 +45,13 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                 onTransfer = { navController.navigate(it.toRoute()) },
             )
         }
-        for (tab in Tab.entries.filter { it != Tab.SETTINGS }) {
+        composable(Routes.TRANSACTIONS) {
+            HistoryScreen(
+                onEdit = { navController.navigate(Routes.add(id = it)) },
+                onAdd = { navController.navigate(Routes.add()) },
+            )
+        }
+        for (tab in listOf(Tab.DASHBOARD, Tab.STATISTICS)) {
             composable(tab.route) {
                 ScreenScaffold(tab.label) { padding ->
                     EmptyState(

@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
@@ -58,6 +57,7 @@ import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.SectionHeader
 import com.pesobudget.app.ui.components.TimeButton
 import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.components.collectImmediately
 import com.pesobudget.app.ui.components.rememberFormats
 import java.time.Instant
 import java.time.LocalDateTime
@@ -73,7 +73,7 @@ fun AddEditScreen(
             handle, c.transactions, c.wallets, c.categories, c.deletions, c.attachments, c.time,
         )
     }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectImmediately()
     val data = (state as? LoadState.Ready)?.data
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 

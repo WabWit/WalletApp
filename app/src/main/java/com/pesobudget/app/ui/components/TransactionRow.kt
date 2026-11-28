@@ -1,0 +1,145 @@
+package com.pesobudget.app.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.entity.WalletEntity
+import com.pesobudget.app.data.entity.orderedSplits
+import com.pesobudget.app.domain.model.FeePayer
+import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.ui.theme.LocalStatusColors
+
+private const val TRANSFER_COLOR = 0xFF607D8B
+
+/** One transaction as shown in lists. */
+@Composable
+fun TransactionRow(item: TransactionWithDetails, modifier: Modifier = Modifier) {
+    val transaction = item.transaction
+    val splits = item.orderedSplits()
+    val transfer = transaction.type == TransactionType.TRANSFER
+    val category = splits.firstOrNull()?.category
+    val title = transaction.note?.takeIf { it.isNotBlank() }
+        ?: if (transfer) "Transfer" else splits.map { it.category.name }.distinct().joinToString()
+    val tags = splits.flatMap { it.tags }.map { it.name }.distinct()
+    // With very large text the amount moves under the details instead of squeezing them.
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+
+    @Composable
+    fun amount() {
+        val colors = LocalStatusColors.current
+        when (transaction.type) {
+            TransactionType.EXPENSE -> AmountText(-transaction.amount, color = colors.negative)
+            TransactionType.INCOME ->
+                AmountText(transaction.amount, color = colors.positive, showPlus = true)
+            TransactionType.TRANSFER ->
+                AmountText(transaction.amount, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (transfer || category == null) {
+            IconBadge(Icons.Outlined.SwapHoriz, TRANSFER_COLOR)
+        } else {
+            IconBadge(IconCatalog.icon(category.icon), category.color)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val destination = item.toWallet
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            if (transfer && destination != null) {
+                val spoken = "From ${item.wallet.name} to ${destination.name}"
+                Text(
+                    buildAnnotatedString {
+                        append(walletLabel(item.wallet))
+                        append(" → ")
+                        append(walletLabel(destination))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    modifier = Modifier.semantics { contentDescription = spoken },
+                )
+                if (transaction.feeAmount > 0) {
+                    val payer =
+                        if (transaction.feePayer == FeePayer.SOURCE) item.wallet else destination
+                    Text(
+                        "Fee ${Money.format(transaction.feeAmount)} paid by ${payer.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = muted,
+                    )
+                }
+            } else {
+                val parts = if (splits.size > 1) " · ${splits.size} splits" else ""
+                Text(
+                    walletLabel(item.wallet) + AnnotatedString(parts),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                )
+            }
+            if (tags.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (tag in tags) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Text(
+                                tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (stacked) amount()
+        }
+        if (!stacked) amount()
+    }
+}
+
+/** A wallet name, muted and marked when the wallet has been archived. */
+private fun walletLabel(wallet: WalletEntity): AnnotatedString = buildAnnotatedString {
+    if (wallet.isArchived) {
+        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+            append("${wallet.name} (archived)")
+        }
+    } else {
+        append(wallet.name)
+    }
+}

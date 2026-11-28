@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.ui.components.ConfirmDialog
@@ -56,6 +55,7 @@ import com.pesobudget.app.ui.components.IconCatalog
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.components.collectImmediately
 
 @Composable
 fun CategoriesScreen(
@@ -64,7 +64,7 @@ fun CategoriesScreen(
     onAdd: (CategoryType) -> Unit,
 ) {
     val viewModel = appViewModel { c, handle -> CategoriesViewModel(handle, c.categories) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectImmediately()
     var currentType by rememberSaveable { mutableStateOf(CategoryType.EXPENSE) }
 
     ScreenScaffold(

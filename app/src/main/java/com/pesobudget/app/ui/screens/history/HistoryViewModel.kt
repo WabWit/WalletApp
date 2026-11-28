@@ -1,0 +1,136 @@
+package com.pesobudget.app.ui.screens.history
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import com.pesobudget.app.data.entity.CategoryWithTags
+import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.repository.CategoryRepository
+import com.pesobudget.app.data.repository.DeletionManager
+import com.pesobudget.app.data.repository.TimeSource
+import com.pesobudget.app.data.repository.TransactionRepository
+import com.pesobudget.app.data.repository.WalletRepository
+import com.pesobudget.app.data.repository.WalletWithBalance
+import com.pesobudget.app.domain.model.Outcome
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+sealed interface HistoryItem {
+    val key: String
+
+    data class Header(val date: LocalDate) : HistoryItem {
+        override val key get() = "d${date.toEpochDay()}"
+    }
+
+    data class Row(val details: TransactionWithDetails, val date: LocalDate) : HistoryItem {
+        override val key get() = "t${details.transaction.id}"
+    }
+}
+
+data class FilterOptions(
+    val wallets: List<WalletWithBalance> = emptyList(),
+    val categories: List<CategoryWithTags> = emptyList(),
+)
+
+class HistoryViewModel(
+    private val handle: SavedStateHandle,
+    private val transactions: TransactionRepository,
+    wallets: WalletRepository,
+    categories: CategoryRepository,
+    private val deletions: DeletionManager,
+    val time: TimeSource,
+) : ViewModel() {
+    val form = handle.getStateFlow(FORM, FilterForm())
+
+    private val firstDayOfWeek get() = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+
+    private val request = combine(
+        form.map { it.toFilter() }
+            .distinctUntilChanged()
+            // Wait for a pause in typing before searching.
+            .debounce { if (it.query.isEmpty()) 0L else SEARCH_DELAY },
+        time.todayFlow(),
+    ) { filter, today -> filter to today }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    val items: Flow<PagingData<HistoryItem>> = request
+        .flatMapLatest { (filter, today) ->
+            transactions.paged(filter, today, firstDayOfWeek).map { page ->
+                page.map {
+                    val date = Instant.ofEpochMilli(it.transaction.dateTime)
+                        .atZone(today.zone)
+                        .toLocalDate()
+                    HistoryItem.Row(it, date)
+                }.insertSeparators { before: HistoryItem.Row?, after: HistoryItem.Row? ->
+                    val header: HistoryItem? =
+                        if (after == null || before?.date == after.date) null
+                        else HistoryItem.Header(after.date)
+                    header
+                }
+            }
+        }
+        .cachedIn(viewModelScope)
+
+    val dailyNet = request
+        .flatMapLatest { (filter, today) ->
+            transactions.observeDailyNet(filter, today, firstDayOfWeek)
+        }
+        .catch { emit(emptyMap()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val options = combine(wallets.observeAll(), categories.observeAll()) { w, c -> FilterOptions(w, c) }
+        .catch { emit(FilterOptions()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FilterOptions())
+
+    /** How many transactions exist at all; null until known. */
+    val total = transactions.observeCount()
+        .map<Int, Int?> { it }
+        .catch { emit(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val mutableMessage = MutableStateFlow<String?>(null)
+    val message = mutableMessage.asStateFlow()
+    private val deleting = mutableSetOf<Long>()
+
+    fun edit(change: (FilterForm) -> FilterForm) {
+        handle[FORM] = change(form.value)
+    }
+
+    fun delete(id: Long) {
+        if (!deleting.add(id)) return
+        viewModelScope.launch {
+            val result = deletions.delete(id)
+            if (result is Outcome.Failure) mutableMessage.value = result.error.message
+            deleting.remove(id)
+        }
+    }
+
+    fun messageShown() {
+        mutableMessage.value = null
+    }
+
+    private companion object {
+        const val FORM = "filter"
+        const val SEARCH_DELAY = 200L
+    }
+}

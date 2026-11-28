@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.usecase.NameRules
 import com.pesobudget.app.ui.components.ColorPicker
@@ -32,11 +31,12 @@ import com.pesobudget.app.ui.components.IconPicker
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.SectionHeader
 import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.components.collectImmediately
 
 @Composable
 fun CategoryEditScreen(onBack: () -> Unit) {
     val viewModel = appViewModel { c, handle -> CategoryEditViewModel(handle, c.categories) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectImmediately()
     LaunchedEffect(state.done) { if (state.done) onBack() }
 
     ScreenScaffold(

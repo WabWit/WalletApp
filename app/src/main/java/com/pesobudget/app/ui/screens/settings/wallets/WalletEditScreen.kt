@@ -18,18 +18,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.ZeroingTransfer
 import com.pesobudget.app.ui.components.DelayedLoading
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.WalletFormFields
 import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.components.collectImmediately
 
 @Composable
 fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) {
     val viewModel = appViewModel { c, handle -> WalletEditViewModel(handle, c.wallets) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectImmediately()
     LaunchedEffect(state.done) { if (state.done) onBack() }
     LaunchedEffect(Unit) { viewModel.refresh() }
 

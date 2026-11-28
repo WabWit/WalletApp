@@ -37,19 +37,19 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.SuggestedCategories
 import com.pesobudget.app.ui.components.SectionHeader
 import com.pesobudget.app.ui.components.WalletFormFields
 import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.components.collectImmediately
 
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
     val viewModel = appViewModel { container, handle ->
         OnboardingViewModel(handle, container.setup, container.preferences)
     }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectImmediately()
     LaunchedEffect(state.finished) { if (state.finished) onDone() }
     BackHandler(enabled = state.step != OnboardingStep.WELCOME) { viewModel.back() }
 
