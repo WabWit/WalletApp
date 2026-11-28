@@ -17,6 +17,8 @@ import com.pesobudget.app.domain.money.ZeroingTransfer
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.screens.addedit.AddEditScreen
+import com.pesobudget.app.ui.screens.dashboard.DashboardActions
+import com.pesobudget.app.ui.screens.dashboard.DashboardScreen
 import com.pesobudget.app.ui.screens.history.HistoryScreen
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
@@ -53,7 +55,20 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                 onAdd = { navController.navigate(Routes.add()) },
             )
         }
-        for (tab in listOf(Tab.DASHBOARD, Tab.STATISTICS)) {
+        composable(Routes.DASHBOARD) {
+            DashboardScreen(
+                DashboardActions(
+                    setUp = { navController.navigate(Routes.ONBOARDING) },
+                    addTransaction = { navController.navigate(Routes.add()) },
+                    editTransaction = { navController.navigate(Routes.add(id = it)) },
+                    seeAllTransactions = { navController.openTab(Tab.TRANSACTIONS) },
+                    createBudget = { navController.navigate(Routes.budgetEdit()) },
+                    editBudget = { navController.navigate(Routes.budgetEdit(it)) },
+                    manageBudgets = { navController.navigate(Routes.BUDGETS) },
+                ),
+            )
+        }
+        for (tab in listOf(Tab.STATISTICS)) {
             composable(tab.route) {
                 ScreenScaffold(tab.label) { padding ->
                     EmptyState(
