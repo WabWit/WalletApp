@@ -201,6 +201,10 @@ class TransactionRepository(
         if (dao.getDetails(transaction.id) != null) return@withTransaction Outcome.Success(Unit)
         archivedGuard(null, transaction.toLedgerEntry())
             ?.let { return@withTransaction Outcome.Failure(it) }
+        val walletIds = listOfNotNull(transaction.walletId, transaction.toWalletId)
+        if (walletIds.any { db.walletDao().getById(it) == null }) {
+            return@withTransaction invalid("Cannot undo: a wallet no longer exists.")
+        }
         if (details.splits.any { db.categoryDao().getById(it.split.categoryId) == null }) {
             return@withTransaction invalid("Cannot undo: a category was deleted.")
         }

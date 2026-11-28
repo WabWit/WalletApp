@@ -9,7 +9,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -39,6 +42,18 @@ private val entries = listOf(
     SettingsEntry(
         Routes.BUDGETS, "Budgets", "Spending limits per expense category",
         Icons.Outlined.PieChart,
+    ),
+    SettingsEntry(
+        Routes.APPEARANCE, "Appearance", "Dark, light or follow the system",
+        Icons.Outlined.DarkMode,
+    ),
+    SettingsEntry(
+        Routes.DATA, "Data", "CSV export and import, backup and restore",
+        Icons.Outlined.Storage,
+    ),
+    SettingsEntry(
+        Routes.ABOUT, "About", "Version and privacy",
+        Icons.Outlined.Info,
     ),
 )
 

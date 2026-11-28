@@ -137,7 +137,7 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 - [x] 8. Budgets and safe to spend
 - [x] 9. Dashboard
 - [x] 10. Statistics and charts
-- [ ] 11. Settings, CSV, backup/restore
+- [x] 11. Settings, CSV, backup/restore
 - [ ] 12. Empty states, accessibility, edge-to-edge polish
 
 Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit.

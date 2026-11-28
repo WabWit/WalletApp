@@ -15,11 +15,14 @@ import com.pesobudget.app.ui.screens.dashboard.DashboardActions
 import com.pesobudget.app.ui.screens.dashboard.DashboardScreen
 import com.pesobudget.app.ui.screens.history.HistoryScreen
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
+import com.pesobudget.app.ui.screens.settings.AboutScreen
+import com.pesobudget.app.ui.screens.settings.AppearanceScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
 import com.pesobudget.app.ui.screens.settings.budgets.BudgetEditScreen
 import com.pesobudget.app.ui.screens.settings.budgets.BudgetsScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoriesScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoryEditScreen
+import com.pesobudget.app.ui.screens.settings.data.DataScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletsScreen
 import com.pesobudget.app.ui.screens.statistics.StatisticsScreen
@@ -117,6 +120,15 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                     navController.navigate(Routes.categoryEdit(type = CategoryType.EXPENSE))
                 },
             )
+        }
+        composable(Routes.APPEARANCE) {
+            AppearanceScreen(onBack = { navController.goBack() })
+        }
+        composable(Routes.DATA) {
+            DataScreen(onBack = { navController.goBack() })
+        }
+        composable(Routes.ABOUT) {
+            AboutScreen(onBack = { navController.goBack() })
         }
         composable(Routes.ONBOARDING) {
             OnboardingScreen(onDone = { navController.goBack() })

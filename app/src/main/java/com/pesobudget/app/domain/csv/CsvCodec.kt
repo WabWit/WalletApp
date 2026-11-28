@@ -7,6 +7,7 @@ import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.usecase.NameRules
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -154,7 +155,15 @@ object CsvCodec {
         }
         val type = TransactionType.entries.find { it.name.equals(name("type"), ignoreCase = true) }
             ?: fail("type must be EXPENSE, INCOME or TRANSFER")
-        val wallet = name("wallet").ifEmpty { fail("wallet is required") }
+        /** Wallet, category and tag names must survive the app's own naming rules. */
+        fun checked(value: String, column: String): String {
+            if (value.length > NameRules.MAX_LENGTH) {
+                fail("$column must be at most ${NameRules.MAX_LENGTH} characters")
+            }
+            if ('\n' in value || '\r' in value) fail("$column cannot contain a line break")
+            return value
+        }
+        val wallet = checked(name("wallet"), "wallet").ifEmpty { fail("wallet is required") }
         val amount = Money.parse(name("amount"))?.takeIf { it > 0 }
             ?: fail("amount must be greater than zero with at most 2 decimals")
         val fee = name("fee").let { raw ->
@@ -165,8 +174,11 @@ object CsvCodec {
         val dateTime = LocalDateTime.of(date, time)
 
         if (type == TransactionType.TRANSFER) {
-            val toWallet = name("to_wallet").ifEmpty { fail("to_wallet is required for a transfer") }
-            if (toWallet.equals(wallet, ignoreCase = true)) fail("to_wallet must differ from wallet")
+            val toWallet = checked(name("to_wallet"), "to_wallet")
+                .ifEmpty { fail("to_wallet is required for a transfer") }
+            if (CsvImportPlanner.nameKey(toWallet) == CsvImportPlanner.nameKey(wallet)) {
+                fail("to_wallet must differ from wallet")
+            }
             val payerText = name("fee_payer")
             val payer = if (payerText.isEmpty()) {
                 FeePayer.SOURCE
@@ -182,13 +194,15 @@ object CsvCodec {
 
         if (name("to_wallet").isNotEmpty()) fail("to_wallet is only allowed for a transfer")
         if (fee != 0L) fail("fee is only allowed for a transfer")
-        val category = name("category").ifEmpty { fail("category is required") }
+        val category = checked(name("category"), "category")
+            .ifEmpty { fail("category is required") }
         val splitAmount = Money.parse(name("split_amount"))?.takeIf { it > 0 }
             ?: fail("split_amount must be greater than zero with at most 2 decimals")
         val tags = column("tags").split(TAG_SEPARATOR)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
+            .map { checked(it, "tag") }
+            .distinctBy(CsvImportPlanner::nameKey)
         val split = CsvSplit(category, splitAmount, column("split_note").ifEmpty { null }, tags)
         return CsvTransaction(
             dateTime, type, wallet, amount = amount, note = note, splits = listOf(split),

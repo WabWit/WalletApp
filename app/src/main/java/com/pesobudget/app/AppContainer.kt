@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.repository.AttachmentStore
+import com.pesobudget.app.data.repository.BackupRepository
 import com.pesobudget.app.data.repository.BudgetRepository
 import com.pesobudget.app.data.repository.CategoryRepository
+import com.pesobudget.app.data.repository.CsvRepository
 import com.pesobudget.app.data.repository.DeletionManager
+import com.pesobudget.app.data.repository.Documents
 import com.pesobudget.app.data.repository.PreferencesRepository
 import com.pesobudget.app.data.repository.SetupRepository
 import com.pesobudget.app.data.repository.StatsRepository
@@ -37,6 +40,9 @@ class AppContainer(context: Context) {
     val stats by lazy { StatsRepository(database) }
     val setup by lazy { SetupRepository(database, wallets, categories) }
     val deletions by lazy { DeletionManager(transactions, scope) }
+    val csv by lazy { CsvRepository(database, attachments, time) }
+    val backups by lazy { BackupRepository(database, attachments, time, appContext.cacheDir) }
+    val documents = Documents(appContext.contentResolver)
 
     /** Clears receipts left behind by abandoned entries or interrupted deletions. */
     fun cleanUpOrphanedFiles() {
