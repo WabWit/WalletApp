@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PesoBudget</string>
-    <string name="empty_wallets_title">No wallets yet</string>
-    <string name="empty_wallets_message">Wallets hold your money. All data stays on this device.</string>
 </resources>

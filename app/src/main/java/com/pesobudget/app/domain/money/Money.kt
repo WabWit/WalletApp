@@ -42,6 +42,25 @@ object Money {
         return if (minus.isEmpty()) centavos else -centavos
     }
 
+    /**
+     * Cleans up text typed into an amount field: digits and one decimal point, at most two
+     * decimals and twelve whole digits.
+     */
+    fun sanitizeInput(text: String): String {
+        val whole = StringBuilder()
+        val decimals = StringBuilder()
+        var seenPoint = false
+        for (c in text) {
+            when {
+                c == '.' -> seenPoint = true
+                c !in '0'..'9' -> Unit
+                seenPoint -> if (decimals.length < 2) decimals.append(c)
+                whole.length < 12 -> whole.append(c)
+            }
+        }
+        return if (seenPoint) "$whole.$decimals" else whole.toString()
+    }
+
     private fun fraction(centavos: Long): String =
         abs(centavos % 100).toString().padStart(2, '0')
 }

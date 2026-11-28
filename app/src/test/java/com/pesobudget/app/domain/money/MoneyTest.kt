@@ -35,6 +35,15 @@ class MoneyTest {
     }
 
     @Test
+    fun typedInputIsCleanedUp() {
+        assertEquals("1234.56", Money.sanitizeInput("1,234.567"))
+        assertEquals("1.23", Money.sanitizeInput("1.2.3"))
+        assertEquals(".5", Money.sanitizeInput("-.5abc"))
+        assertEquals("999999999999", Money.sanitizeInput("9999999999999"))
+        assertEquals("", Money.sanitizeInput("₱"))
+    }
+
+    @Test
     fun plainFormRoundTrips() {
         for (value in listOf(0L, 1L, 99L, 100L, -5L, 123_456_789L, Money.MAX_CENTAVOS)) {
             assertEquals(value, Money.parse(Money.toPlain(value)))
