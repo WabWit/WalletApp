@@ -49,4 +49,15 @@ class MoneyTest {
             assertEquals(value, Money.parse(Money.toPlain(value)))
         }
     }
+
+    @Test
+    fun axisLabelsAreShort() {
+        assertEquals("₱0", Money.formatAxis(0))
+        assertEquals("₱0", Money.formatAxis(-50))
+        assertEquals("₱850", Money.formatAxis(85_099))
+        assertEquals("₱1K", Money.formatAxis(100_000))
+        assertEquals("-₱1.2K", Money.formatAxis(-125_000))
+        assertEquals("₱3M", Money.formatAxis(300_000_000))
+        assertEquals("₱2.5B", Money.formatAxis(250_000_000_000))
+    }
 }

@@ -136,7 +136,7 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 - [x] 7. Transactions list with search and filter
 - [x] 8. Budgets and safe to spend
 - [x] 9. Dashboard
-- [ ] 10. Statistics and charts
+- [x] 10. Statistics and charts
 - [ ] 11. Settings, CSV, backup/restore
 - [ ] 12. Empty states, accessibility, edge-to-edge polish
 

@@ -21,6 +21,21 @@ object Money {
         return "$sign₱$grouped.${fraction(centavos)}"
     }
 
+    /** Short whole-peso form for chart axes, e.g. `₱850`, `₱1.2K`, `₱3M`. Truncates. */
+    fun formatAxis(centavos: Long): String {
+        val pesos = abs(centavos / 100)
+        val sign = if (centavos < 0 && pesos > 0) "-" else ""
+        val (unit, suffix) = when {
+            pesos >= 1_000_000_000 -> 1_000_000_000L to "B"
+            pesos >= 1_000_000 -> 1_000_000L to "M"
+            pesos >= 1_000 -> 1_000L to "K"
+            else -> return "$sign₱$pesos"
+        }
+        val tenths = pesos * 10 / unit
+        val decimal = if (tenths % 10 == 0L) "" else ".${tenths % 10}"
+        return "$sign₱${tenths / 10}$decimal$suffix"
+    }
+
     /** Plain decimal pesos without symbol or grouping, e.g. `-1234.56`. */
     fun toPlain(centavos: Long): String {
         val sign = if (centavos < 0) "-" else ""

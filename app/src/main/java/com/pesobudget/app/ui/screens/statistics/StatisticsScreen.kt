@@ -1,0 +1,266 @@
+package com.pesobudget.app.ui.screens.statistics
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.period.RangePreset
+import com.pesobudget.app.domain.usecase.TrendGranularity
+import com.pesobudget.app.ui.components.AmountText
+import com.pesobudget.app.ui.components.DateButton
+import com.pesobudget.app.ui.components.DropdownField
+import com.pesobudget.app.ui.components.Formats
+import com.pesobudget.app.ui.components.LoadStateContent
+import com.pesobudget.app.ui.components.ScreenScaffold
+import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.components.rememberFormats
+import com.pesobudget.app.ui.screens.history.label
+import com.pesobudget.app.ui.theme.LocalStatusColors
+
+private val PRESETS = listOf(
+    RangePreset.THIS_WEEK,
+    RangePreset.THIS_MONTH,
+    RangePreset.LAST_MONTH,
+    RangePreset.LAST_3_MONTHS,
+    RangePreset.THIS_YEAR,
+    RangePreset.CUSTOM,
+)
+
+/** An entry of the wallet filter; a null id stands for all wallets. */
+private data class WalletChoice(val id: Long?, val name: String)
+
+@Composable
+fun StatisticsScreen() {
+    val viewModel = appViewModel { c, handle ->
+        StatisticsViewModel(handle, c.stats, c.wallets, c.time)
+    }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val formats = rememberFormats()
+
+    ScreenScaffold("Statistics") { padding ->
+        LoadStateContent(state, viewModel::retry, Modifier.padding(padding)) { data ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("statistics")
+                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Filters(data, viewModel, formats)
+                Summary(data)
+                Categories(data)
+                SpendingTrend(data, formats)
+                Balances(data)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Filters(data: StatisticsUiState, viewModel: StatisticsViewModel, formats: Formats) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (preset in PRESETS) {
+                FilterChip(
+                    selected = data.filter.preset == preset,
+                    onClick = { viewModel.setPreset(preset) },
+                    label = { Text(preset.label()) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+        if (data.filter.preset == RangePreset.CUSTOM) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateButton(
+                    date = data.range.start,
+                    onDateChange = viewModel::setCustomStart,
+                    description = "Start date",
+                    modifier = Modifier.weight(1f),
+                )
+                DateButton(
+                    date = data.range.endInclusive,
+                    onDateChange = viewModel::setCustomEnd,
+                    description = "End date",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Text(
+            formats.range(data.range),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (data.wallets.isNotEmpty()) {
+            val choices = listOf(WalletChoice(null, "All wallets")) + data.wallets.map {
+                val suffix = if (it.wallet.isArchived) " (archived)" else ""
+                WalletChoice(it.wallet.id, it.wallet.name + suffix)
+            }
+            DropdownField(
+                label = "Wallet",
+                selected = choices.find { it.id == data.selectedWallet?.wallet?.id },
+                options = choices,
+                optionText = { it.name },
+                onSelect = { viewModel.setWallet(it.id) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Summary(data: StatisticsUiState) {
+    val totals = data.statistics.totals
+    val colors = LocalStatusColors.current
+    ChartCard("Summary") {
+        @Composable
+        fun line(label: String, value: Long, tag: String, color: Color) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(label)
+                AmountText(value, color = color, modifier = Modifier.testTag(tag))
+            }
+        }
+        val plain = MaterialTheme.colorScheme.onSurface
+        line("Income", totals.income, "income", colors.positive)
+        line("Expense", totals.expense, "expense", colors.negative)
+        line("Net", totals.net, "net", if (totals.net < 0) colors.negative else plain)
+        line("Transfer fees", totals.fees, "fees", plain)
+        Text(
+            "Transfer fees are tracked separately and are not part of expense or budgets.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Categories(data: StatisticsUiState) {
+    ChartCard("Expenses by category") {
+        if (data.statistics.categories.isEmpty()) {
+            ChartEmpty("No expenses in this period.")
+        } else {
+            CategoryDonut(data.statistics.categories)
+        }
+    }
+}
+
+@Composable
+private fun SpendingTrend(data: StatisticsUiState, formats: Formats) {
+    val trend = data.statistics.trend
+    val daily = trend.granularity == TrendGranularity.DAY
+    ChartCard(if (daily) "Daily spending" else "Monthly spending") {
+        if (trend.isEmpty) {
+            ChartEmpty("No spending to chart in this period.")
+        } else {
+            val labels = trend.points.map {
+                if (daily) formats.shortDay(it.start) else formats.month(it.start)
+            }
+            val peak = trend.points.maxBy { it.total }
+            val peakLabel = labels[trend.points.indexOf(peak)]
+            val summary = "Highest: ${Money.format(peak.total)} on $peakLabel"
+            AmountBarChart(
+                values = trend.points.map { it.total },
+                labels = labels,
+                maxLabels = if (daily) 5 else 4,
+                description = "Spending chart. $summary",
+            )
+            Text(summary, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun Balances(data: StatisticsUiState) {
+    ChartCard("Current wallet balances") {
+        val wallets = data.comparison
+        if (wallets.isEmpty()) {
+            ChartEmpty(
+                if (data.selectedWallet?.wallet?.isArchived == true) {
+                    "Archived wallets are not compared."
+                } else {
+                    "Add a wallet to compare balances."
+                },
+            )
+        } else {
+            AmountBarChart(
+                values = wallets.map { it.balance },
+                labels = wallets.map { shorten(it.wallet.name) },
+                maxLabels = 4,
+                description = "Wallet balance chart. " +
+                    wallets.joinToString { "${it.wallet.name} ${Money.format(it.balance)}" },
+            )
+            for (item in wallets) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(item.wallet.name)
+                    AmountText(item.balance)
+                }
+            }
+        }
+    }
+}
+
+private fun shorten(name: String): String =
+    if (name.length <= 10) name else name.take(9).trimEnd() + "…"
+
+@Composable
+private fun ChartCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ChartEmpty(message: String) {
+    Text(
+        message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+    )
+}

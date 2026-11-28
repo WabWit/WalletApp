@@ -1,9 +1,5 @@
 package com.pesobudget.app.ui.nav
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -14,8 +10,6 @@ import androidx.navigation.navArgument
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.ZeroingTransfer
-import com.pesobudget.app.ui.components.EmptyState
-import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.screens.addedit.AddEditScreen
 import com.pesobudget.app.ui.screens.dashboard.DashboardActions
 import com.pesobudget.app.ui.screens.dashboard.DashboardScreen
@@ -28,6 +22,7 @@ import com.pesobudget.app.ui.screens.settings.categories.CategoriesScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoryEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletsScreen
+import com.pesobudget.app.ui.screens.statistics.StatisticsScreen
 
 @Composable
 fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) {
@@ -68,21 +63,8 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                 ),
             )
         }
-        for (tab in listOf(Tab.STATISTICS)) {
-            composable(tab.route) {
-                ScreenScaffold(tab.label) { padding ->
-                    EmptyState(
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        title = "Nothing here yet",
-                        message = "All data stays on this device.",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding),
-                        actionLabel = "Set up",
-                        onAction = { navController.navigate(Routes.ONBOARDING) },
-                    )
-                }
-            }
+        composable(Routes.STATISTICS) {
+            StatisticsScreen()
         }
         composable(
             Routes.ADD,
