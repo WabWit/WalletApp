@@ -10,6 +10,7 @@
 
     <!-- allowBackup and the extraction rules keep the system from copying data off device. -->
     <application
+        android:name=".PesoBudgetApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"

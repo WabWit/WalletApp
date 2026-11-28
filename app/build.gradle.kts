@@ -90,6 +90,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.room.paging)
     ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.datastore)
+    implementation(libs.androidx.paging.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

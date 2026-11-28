@@ -4,8 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-
-enum class ThemeMode { DARK, LIGHT, SYSTEM }
+import com.pesobudget.app.domain.model.ThemeMode
 
 @Composable
 fun ThemeMode.isDark(): Boolean = when (this) {

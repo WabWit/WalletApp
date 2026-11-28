@@ -1,0 +1,56 @@
+package com.pesobudget.app
+
+import android.content.Context
+import androidx.datastore.preferences.preferencesDataStore
+import com.pesobudget.app.data.database.AppDatabase
+import com.pesobudget.app.data.repository.AttachmentStore
+import com.pesobudget.app.data.repository.BudgetRepository
+import com.pesobudget.app.data.repository.CategoryRepository
+import com.pesobudget.app.data.repository.DeletionManager
+import com.pesobudget.app.data.repository.PreferencesRepository
+import com.pesobudget.app.data.repository.SetupRepository
+import com.pesobudget.app.data.repository.StatsRepository
+import com.pesobudget.app.data.repository.TimeSource
+import com.pesobudget.app.data.repository.TransactionRepository
+import com.pesobudget.app.data.repository.WalletRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+private val Context.settingsStore by preferencesDataStore(name = "settings")
+
+/** Manual dependency injection: one instance of everything, owned by the application. */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val time = TimeSource()
+    private val database by lazy { AppDatabase.create(appContext) }
+
+    val attachments = AttachmentStore(appContext)
+    val preferences by lazy { PreferencesRepository(appContext.settingsStore) }
+    val wallets by lazy { WalletRepository(database, time) }
+    val categories by lazy { CategoryRepository(database) }
+    val transactions by lazy { TransactionRepository(database, attachments, time) }
+    val budgets by lazy { BudgetRepository(database, time) }
+    val stats by lazy { StatsRepository(database) }
+    val setup by lazy { SetupRepository(database, wallets, categories) }
+    val deletions by lazy { DeletionManager(transactions, scope) }
+
+    /** Clears receipts left behind by abandoned entries or interrupted deletions. */
+    fun cleanUpOrphanedFiles() {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                attachments.deleteUnreferenced(
+                    referenced = database.attachmentDao().allPaths().toSet(),
+                    modifiedBefore = time.nowMillis() - ORPHAN_AGE_MILLIS,
+                )
+            }
+        }
+    }
+
+    private companion object {
+        const val ORPHAN_AGE_MILLIS = 24L * 60 * 60 * 1000
+    }
+}

@@ -1,0 +1,41 @@
+package com.pesobudget.app.data.repository
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.pesobudget.app.domain.model.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+class PreferencesRepository(private val store: DataStore<Preferences>) {
+    private val preferences: Flow<Preferences> = store.data.catch { e ->
+        if (e is IOException) emit(emptyPreferences()) else throw e
+    }
+
+    val onboardingDone: Flow<Boolean> =
+        preferences.map { it[ONBOARDING] ?: false }.distinctUntilChanged()
+
+    /** Dark until the user chooses otherwise. */
+    val themeMode: Flow<ThemeMode> = preferences.map { stored ->
+        ThemeMode.entries.find { it.name == stored[THEME] } ?: ThemeMode.DARK
+    }.distinctUntilChanged()
+
+    suspend fun setOnboardingDone(done: Boolean) {
+        store.edit { it[ONBOARDING] = done }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        store.edit { it[THEME] = mode.name }
+    }
+
+    private companion object {
+        val ONBOARDING = booleanPreferencesKey("onboarding_done")
+        val THEME = stringPreferencesKey("theme_mode")
+    }
+}

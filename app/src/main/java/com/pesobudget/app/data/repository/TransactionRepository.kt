@@ -1,0 +1,234 @@
+package com.pesobudget.app.data.repository
+
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.room.withTransaction
+import com.pesobudget.app.data.dao.TransactionQuery
+import com.pesobudget.app.data.database.AppDatabase
+import com.pesobudget.app.data.entity.AttachmentEntity
+import com.pesobudget.app.data.entity.SplitEntity
+import com.pesobudget.app.data.entity.SplitTagCrossRef
+import com.pesobudget.app.data.entity.TransactionEntity
+import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.entity.toLedgerEntry
+import com.pesobudget.app.domain.model.AppError
+import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.domain.model.FeePayer
+import com.pesobudget.app.domain.model.Outcome
+import com.pesobudget.app.domain.model.TransactionDraft
+import com.pesobudget.app.domain.model.TransactionFilter
+import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.money.LedgerEntry
+import com.pesobudget.app.domain.usecase.LedgerRules
+import com.pesobudget.app.domain.usecase.StatsMath
+import com.pesobudget.app.domain.usecase.TimedAmount
+import com.pesobudget.app.domain.usecase.TransactionValidation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/** A receipt on a transaction being saved; [id] is 0 until it has been stored. */
+data class AttachmentRef(val id: Long = 0, val localPath: String, val mimeType: String)
+
+data class TransactionInput(
+    val id: Long? = null,
+    val draft: TransactionDraft,
+    val attachments: List<AttachmentRef> = emptyList(),
+)
+
+/** Everything needed to undo a deletion. */
+data class DeletedTransaction(val details: TransactionWithDetails)
+
+class TransactionRepository(
+    private val db: AppDatabase,
+    private val store: AttachmentStore,
+    private val time: TimeSource,
+) {
+    private val dao = db.transactionDao()
+
+    suspend fun get(id: Long): TransactionWithDetails? = dao.getDetails(id)
+
+    fun observeRecent(limit: Int): Flow<List<TransactionWithDetails>> = dao.observeRecent(limit)
+
+    fun observeCount(): Flow<Int> = dao.observeCount()
+
+    fun paged(
+        filter: TransactionFilter,
+        today: Today,
+        firstDayOfWeek: DayOfWeek,
+    ): Flow<PagingData<TransactionWithDetails>> {
+        val query = TransactionQuery.rows(filter, today.date, today.zone, firstDayOfWeek)
+        return Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false)) {
+            dao.pagingSource(query)
+        }.flow
+    }
+
+    /** Net total per local day over everything the filter matches, not just loaded pages. */
+    fun observeDailyNet(
+        filter: TransactionFilter,
+        today: Today,
+        firstDayOfWeek: DayOfWeek,
+    ): Flow<Map<LocalDate, Long>> {
+        val query = TransactionQuery.amounts(filter, today.date, today.zone, firstDayOfWeek)
+        return dao.observeAmounts(query).map { rows ->
+            StatsMath.dailyNet(
+                rows.map { TimedAmount(it.dateTime, it.type, it.amount) },
+                today.zone,
+            )
+        }.flowOn(Dispatchers.Default)
+    }
+
+    /** Validates and writes a transaction with its splits, tags and receipts atomically. */
+    suspend fun save(input: TransactionInput): Outcome<Long> {
+        val errors = TransactionValidation.validate(input.draft)
+        if (errors.isNotEmpty()) return Outcome.Failure(AppError.Validation(errors))
+
+        val removedFiles = mutableListOf<String>()
+        val result = db.withTransaction { write(input, removedFiles) }
+        if (result is Outcome.Success) store.delete(removedFiles)
+        return result
+    }
+
+    private suspend fun write(
+        input: TransactionInput,
+        removedFiles: MutableList<String>,
+    ): Outcome<Long> {
+        val draft: TransactionDraft = input.draft
+        val transfer = draft.type == TransactionType.TRANSFER
+        val existing = input.id?.let {
+            dao.getDetails(it) ?: return invalid("This transaction no longer exists.")
+        }
+        val walletId = requireNotNull(draft.walletId)
+        val toWalletId = if (transfer) requireNotNull(draft.toWalletId) else null
+        for (id in listOfNotNull(walletId, toWalletId)) {
+            db.walletDao().getById(id) ?: return invalid("The selected wallet no longer exists.")
+        }
+
+        val now = time.nowMillis()
+        val entity = TransactionEntity(
+            id = existing?.transaction?.id ?: 0,
+            type = draft.type,
+            dateTime = draft.dateTime,
+            walletId = walletId,
+            toWalletId = toWalletId,
+            amount = requireNotNull(draft.amount),
+            feeAmount = if (transfer) requireNotNull(draft.fee) else 0,
+            feePayer = if (transfer) draft.feePayer else FeePayer.SOURCE,
+            note = draft.note?.trim()?.ifEmpty { null },
+            createdAt = existing?.transaction?.createdAt ?: now,
+            updatedAt = now,
+        )
+        archivedGuard(existing?.transaction?.toLedgerEntry(), entity.toLedgerEntry())
+            ?.let { return Outcome.Failure(it) }
+
+        val splits = if (transfer) emptyList() else draft.splits
+        val expected =
+            if (draft.type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+        val alreadyUsed = existing?.splits.orEmpty().map { it.split.categoryId }.toSet()
+        for (split in splits) {
+            val category = db.categoryDao().getById(requireNotNull(split.categoryId))
+                ?: return invalid("A selected category no longer exists.")
+            if (category.type != expected) {
+                return invalid("“${category.name}” cannot be used for this kind of transaction.")
+            }
+            if (category.isArchived && category.id !in alreadyUsed) {
+                return invalid("“${category.name}” is archived.")
+            }
+            val allowed = db.tagDao().getByCategory(category.id).map { it.id }.toSet()
+            if (!allowed.containsAll(split.tagIds)) {
+                return invalid("A split can only use tags from its own category.")
+            }
+        }
+
+        // Every check has passed; only now is anything written.
+        val id = if (existing == null) {
+            dao.insert(entity)
+        } else {
+            dao.update(entity)
+            dao.deleteSplits(entity.id)
+            entity.id
+        }
+        splits.forEachIndexed { index, split ->
+            val splitId = dao.insertSplit(
+                SplitEntity(
+                    transactionId = id,
+                    categoryId = requireNotNull(split.categoryId),
+                    amount = requireNotNull(split.amount),
+                    note = split.note?.trim()?.ifEmpty { null },
+                    sortOrder = index,
+                ),
+            )
+            dao.insertSplitTags(split.tagIds.map { SplitTagCrossRef(splitId, it) })
+        }
+
+        val kept = input.attachments.map { it.id }.toSet()
+        for (old in existing?.attachments.orEmpty()) {
+            if (old.id !in kept) {
+                db.attachmentDao().delete(old.id)
+                removedFiles += old.localPath
+            }
+        }
+        for (new in input.attachments.filter { it.id == 0L }) {
+            db.attachmentDao().insert(
+                AttachmentEntity(
+                    transactionId = id,
+                    localPath = new.localPath,
+                    mimeType = new.mimeType,
+                    createdAt = now,
+                ),
+            )
+        }
+        return Outcome.Success(id)
+    }
+
+    /** Receipt files are left in place until [purgeFiles], so the deletion can be undone. */
+    suspend fun delete(id: Long): Outcome<DeletedTransaction> = db.withTransaction {
+        val details = dao.getDetails(id)
+            ?: return@withTransaction invalid("This transaction no longer exists.")
+        archivedGuard(details.transaction.toLedgerEntry(), null)
+            ?.let { return@withTransaction Outcome.Failure(it) }
+        dao.delete(id)
+        Outcome.Success(DeletedTransaction(details))
+    }
+
+    suspend fun restore(deleted: DeletedTransaction): Outcome<Unit> = db.withTransaction {
+        val details = deleted.details
+        val transaction = details.transaction
+        if (dao.getDetails(transaction.id) != null) return@withTransaction Outcome.Success(Unit)
+        archivedGuard(null, transaction.toLedgerEntry())
+            ?.let { return@withTransaction Outcome.Failure(it) }
+        if (details.splits.any { db.categoryDao().getById(it.split.categoryId) == null }) {
+            return@withTransaction invalid("Cannot undo: a category was deleted.")
+        }
+        dao.insert(transaction)
+        for (split in details.splits) {
+            dao.insertSplit(split.split)
+            val tags = split.tags.filter { db.tagDao().getById(it.id) != null }
+            dao.insertSplitTags(tags.map { SplitTagCrossRef(split.split.id, it.id) })
+        }
+        details.attachments.forEach { db.attachmentDao().insert(it) }
+        Outcome.Success(Unit)
+    }
+
+    /** Deletes the receipt files of a deletion that was not undone. */
+    suspend fun purgeFiles(deleted: DeletedTransaction) {
+        val referenced = db.attachmentDao().allPaths().toSet()
+        store.delete(deleted.details.attachments.map { it.localPath }.filter { it !in referenced })
+    }
+
+    private suspend fun archivedGuard(before: LedgerEntry?, after: LedgerEntry?): AppError? {
+        val archived = db.walletDao().getAll().filter { it.isArchived }.associateBy { it.id }
+        val affected = LedgerRules.archivedWalletsAffected(before, after, archived.keys)
+        return affected.firstOrNull()?.let { AppError.ArchivedWallet(archived.getValue(it).name) }
+    }
+
+    private fun invalid(message: String) = Outcome.Failure(AppError.Invalid(message))
+
+    private companion object {
+        const val PAGE_SIZE = 40
+    }
+}
