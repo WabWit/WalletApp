@@ -9,6 +9,7 @@ ksp = "2.0.21-1.0.28"
 room = "2.6.1"
 robolectric = "4.14.1"
 robolectricRuntime = "14-robolectric-10818077-i7"
+robolectricCompileSdk = "15-robolectric-12650502-i7"
 androidxTest = "1.6.1"
 coroutines = "1.9.0"
 datastore = "1.1.1"
@@ -32,6 +33,7 @@ androidx-room-paging = { group = "androidx.room", name = "room-paging", version.
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 robolectric-runtime = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricRuntime" }
+robolectric-compileSdk = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricCompileSdk" }
 androidx-test-core = { group = "androidx.test", name = "core-ktx", version.ref = "androidxTest" }
 coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-datastore = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }

@@ -64,10 +64,13 @@ ksp {
 
 // Robolectric's Android runtime is resolved by Gradle, so it is cached with other
 // dependencies instead of being downloaded again while the tests run.
+// Two versions are needed: the SDK the tests run on, and the compile SDK, which
+// Robolectric uses to read the app package. Separate configurations keep both.
 val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
+val robolectricCompileSdk: Configuration by configurations.creating { isTransitive = false }
 val robolectricDir = layout.buildDirectory.dir("robolectric")
 val copyRobolectricRuntime by tasks.registering(Copy::class) {
-    from(robolectricRuntime)
+    from(robolectricRuntime, robolectricCompileSdk)
     into(robolectricDir)
 }
 tasks.withType<Test>().configureEach {
@@ -122,6 +125,7 @@ dependencies {
     testImplementation(libs.robolectric)
     // Must match the sdk in src/test/resources/robolectric.properties (API 34).
     robolectricRuntime(libs.robolectric.runtime)
+    robolectricCompileSdk(libs.robolectric.compileSdk)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.coroutines.test)
 }
