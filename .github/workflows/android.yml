@@ -1,0 +1,59 @@
+name: Android build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug testDebugUnitTest --stacktrace 2>&1 | tee build.log
+
+      # Annotations are readable through the API, even where full logs are not.
+      - name: Surface errors
+        if: failure()
+        run: |
+          grep -E '^e: |^FAILURE|^\* What went wrong|error:| FAILED' -A2 build.log | head -n 10 |
+            while IFS= read -r line; do echo "::error::$line"; done
+
+      - name: Check that the APK requests no network or notification permission
+        run: |
+          aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
+          permissions="$("$aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk)"
+          echo "$permissions"
+          if echo "$permissions" | grep -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|POST_NOTIFICATIONS)'; then
+            echo "::error::A forbidden permission is present in the APK"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: reports
+          path: |
+            build.log
+            app/build/reports/
+          if-no-files-found: ignore
