@@ -7,16 +7,40 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.money.ZeroingTransfer
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
+import com.pesobudget.app.ui.screens.settings.SettingsScreen
+import com.pesobudget.app.ui.screens.settings.wallets.WalletEditScreen
+import com.pesobudget.app.ui.screens.settings.wallets.WalletsScreen
 
 @Composable
 fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) {
     NavHost(navController, startDestination = Routes.DASHBOARD, modifier = modifier) {
-        for (tab in Tab.entries) {
+        composable(Routes.SETTINGS) {
+            SettingsScreen(onOpen = { navController.navigate(it) })
+        }
+        composable(Routes.WALLETS) {
+            WalletsScreen(
+                onBack = { navController.goBack() },
+                onEdit = { navController.navigate(Routes.walletEdit(it)) },
+                onAdd = { navController.navigate(Routes.walletEdit()) },
+                onTransfer = { navController.navigate(it.toRoute()) },
+            )
+        }
+        composable(Routes.WALLET_EDIT, arguments = listOf(longArgument("id"))) {
+            WalletEditScreen(
+                onBack = { navController.goBack() },
+                onTransfer = { navController.navigate(it.toRoute()) },
+            )
+        }
+        for (tab in Tab.entries.filter { it != Tab.SETTINGS }) {
             composable(tab.route) {
                 ScreenScaffold(tab.label) { padding ->
                     EmptyState(
@@ -47,3 +71,16 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
         }
     }
 }
+
+private fun longArgument(name: String, default: Long = -1L) = navArgument(name) {
+    type = NavType.LongType
+    defaultValue = default
+}
+
+/** The pre-filled transfer that empties a wallet before it is archived. */
+private fun ZeroingTransfer.toRoute() = Routes.add(
+    type = TransactionType.TRANSFER,
+    from = fromWalletId ?: -1,
+    to = toWalletId ?: -1,
+    amount = amount,
+)

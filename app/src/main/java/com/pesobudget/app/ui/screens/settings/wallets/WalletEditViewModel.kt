@@ -1,0 +1,123 @@
+package com.pesobudget.app.ui.screens.settings.wallets
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.pesobudget.app.data.repository.WalletRepository
+import com.pesobudget.app.domain.model.AppError
+import com.pesobudget.app.domain.model.Outcome
+import com.pesobudget.app.ui.components.WalletForm
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class WalletEditUiState(
+    val loading: Boolean = true,
+    val isEditing: Boolean = false,
+    val form: WalletForm = WalletForm(),
+    val isArchived: Boolean = false,
+    val balance: Long = 0,
+    val error: String? = null,
+    val blocked: ArchiveBlocked? = null,
+    val done: Boolean = false,
+)
+
+class WalletEditViewModel(
+    private val handle: SavedStateHandle,
+    private val repository: WalletRepository,
+) : ViewModel() {
+    private val id: Long = handle["id"] ?: -1L
+    private val mutable = MutableStateFlow(WalletEditUiState(isEditing = id > 0))
+    val state = mutable.asStateFlow()
+    private var saving = false
+
+    init {
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val existing = if (id > 0) repository.get(id) else null
+        if (id > 0 && existing == null) {
+            mutable.update { it.copy(done = true) }
+            return
+        }
+        val form = handle.get<WalletForm>(FORM)
+            ?: existing?.let { WalletForm.from(it.wallet) }
+            ?: WalletForm()
+        mutable.update {
+            it.copy(
+                loading = false,
+                form = form,
+                isArchived = existing?.wallet?.isArchived ?: false,
+                balance = existing?.balance ?: 0,
+            )
+        }
+    }
+
+    fun setForm(form: WalletForm) {
+        handle[FORM] = form
+        mutable.update { it.copy(form = form, error = null) }
+    }
+
+    fun save() {
+        val input = state.value.form.toInput()
+        if (input == null) {
+            mutable.update { it.copy(error = "Enter a valid balance.") }
+            return
+        }
+        if (saving) return
+        saving = true
+        viewModelScope.launch {
+            val result =
+                if (id > 0) repository.update(id, input) else repository.create(input)
+            saving = false
+            mutable.update {
+                when (result) {
+                    is Outcome.Success -> it.copy(done = true)
+                    is Outcome.Failure -> it.copy(error = result.error.message)
+                }
+            }
+        }
+    }
+
+    fun archive() {
+        viewModelScope.launch {
+            when (val result = repository.archive(id)) {
+                is Outcome.Success -> mutable.update { it.copy(done = true) }
+                is Outcome.Failure -> {
+                    val error = result.error
+                    if (error is AppError.BalanceNotZero) {
+                        val others = repository.getAll()
+                            .any { it.wallet.id != id && !it.wallet.isArchived }
+                        mutable.update {
+                            it.copy(
+                                blocked = ArchiveBlocked(id, it.form.name, error.balance, others),
+                            )
+                        }
+                    } else {
+                        mutable.update { it.copy(error = error.message) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun unarchive() {
+        viewModelScope.launch {
+            repository.unarchive(id)
+            load()
+        }
+    }
+
+    fun dismissBlocked() = mutable.update { it.copy(blocked = null) }
+
+    /** Re-reads the balance, for instance after returning from a transfer. */
+    fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    private companion object {
+        const val FORM = "form"
+    }
+}

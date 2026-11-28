@@ -1,0 +1,78 @@
+package com.pesobudget.app.ui.screens.settings.wallets
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.ZeroingTransfer
+import com.pesobudget.app.ui.components.DelayedLoading
+import com.pesobudget.app.ui.components.ScreenScaffold
+import com.pesobudget.app.ui.components.WalletFormFields
+import com.pesobudget.app.ui.components.appViewModel
+
+@Composable
+fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) {
+    val viewModel = appViewModel { c, handle -> WalletEditViewModel(handle, c.wallets) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.done) { if (state.done) onBack() }
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
+    ScreenScaffold(
+        title = if (state.isEditing) "Edit wallet" else "New wallet",
+        onBack = onBack,
+    ) { padding ->
+        if (state.loading) {
+            DelayedLoading(Modifier.padding(padding))
+            return@ScreenScaffold
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.isEditing) {
+                Text(
+                    "Current balance: ${Money.format(state.balance)}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            WalletFormFields(state.form, viewModel::setForm, balanceEnabled = !state.isArchived)
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(
+                onClick = viewModel::save,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) { Text("Save wallet") }
+            if (state.isEditing) {
+                OutlinedButton(
+                    onClick = if (state.isArchived) viewModel::unarchive else viewModel::archive,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) { Text(if (state.isArchived) "Unarchive wallet" else "Archive wallet") }
+            }
+        }
+        state.blocked?.let { ArchiveBlockedDialog(it, onTransfer, viewModel::dismissBlocked) }
+    }
+}

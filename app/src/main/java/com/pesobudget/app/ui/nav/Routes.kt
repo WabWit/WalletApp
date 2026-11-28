@@ -10,6 +10,11 @@ object Routes {
     const val SETTINGS = "settings"
     const val ONBOARDING = "onboarding"
 
+    const val WALLETS = "wallets"
+    const val WALLET_EDIT = "wallet?id={id}"
+
+    fun walletEdit(id: Long = -1) = "wallet?id=$id"
+
     const val ADD = "add?id={id}&type={type}&from={from}&to={to}&amount={amount}"
 
     /** The add or edit screen; the optional values pre-fill a new transaction. */

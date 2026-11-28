@@ -1,0 +1,55 @@
+package com.pesobudget.app.ui.screens.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.pesobudget.app.ui.components.ScreenScaffold
+import com.pesobudget.app.ui.nav.Routes
+
+private data class SettingsEntry(
+    val route: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+)
+
+private val entries = listOf(
+    SettingsEntry(
+        Routes.WALLETS, "Wallets", "Balances, order and archiving",
+        Icons.Outlined.AccountBalanceWallet,
+    ),
+)
+
+@Composable
+fun SettingsScreen(onOpen: (route: String) -> Unit) {
+    ScreenScaffold("Settings") { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            for (entry in entries) {
+                ListItem(
+                    headlineContent = { Text(entry.title) },
+                    supportingContent = { Text(entry.description) },
+                    leadingContent = { Icon(entry.icon, contentDescription = null) },
+                    modifier = Modifier.clickable { onOpen(entry.route) },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+}
