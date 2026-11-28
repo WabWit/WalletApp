@@ -15,7 +15,7 @@ Offline-only, single-user Android budgeting app. Kotlin, Jetpack Compose, Materi
 | Images | Coil | Required |
 | Backup format | ZIP containing `manifest.json`, `data.json`, `receipts/` | Single file, SAF-friendly |
 
-Library versions are pinned in `gradle/libs.versions.toml` and must be confirmed by a real Gradle sync.
+Library versions are pinned in `gradle/libs.versions.toml`. Builds are verified by GitHub Actions (`.github/workflows/android.yml`).
 
 ## 2. File and package tree
 
@@ -127,7 +127,7 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 
 ## 5. Build order
 
-- [ ] 1. Scaffold and theme
+- [x] 1. Scaffold and theme
 - [ ] 2. Room schema and DAOs
 - [ ] 3. Repositories and pure money/period functions with tests
 - [ ] 4. Onboarding
