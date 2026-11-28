@@ -62,6 +62,20 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+// Robolectric's Android runtime is resolved by Gradle, so it is cached with other
+// dependencies instead of being downloaded again while the tests run.
+val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
+val robolectricDir = layout.buildDirectory.dir("robolectric")
+val copyRobolectricRuntime by tasks.registering(Copy::class) {
+    from(robolectricRuntime)
+    into(robolectricDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricRuntime)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+}
+
 // Prints a test total and full failures, so results are visible in the CI log.
 tasks.withType<Test>().configureEach {
     testLogging {
@@ -106,6 +120,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Must match the sdk in src/test/resources/robolectric.properties (API 34).
+    robolectricRuntime(libs.robolectric.runtime)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.coroutines.test)
 }
