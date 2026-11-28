@@ -20,6 +20,8 @@ import com.pesobudget.app.ui.screens.addedit.AddEditScreen
 import com.pesobudget.app.ui.screens.history.HistoryScreen
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
+import com.pesobudget.app.ui.screens.settings.budgets.BudgetEditScreen
+import com.pesobudget.app.ui.screens.settings.budgets.BudgetsScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoriesScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoryEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletEditScreen
@@ -98,6 +100,26 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
             ),
         ) {
             CategoryEditScreen(onBack = { navController.goBack() })
+        }
+        composable(Routes.BUDGETS) {
+            BudgetsScreen(
+                onBack = { navController.goBack() },
+                onEdit = { navController.navigate(Routes.budgetEdit(it)) },
+                onAdd = { navController.navigate(Routes.budgetEdit()) },
+            )
+        }
+        composable(Routes.BUDGET_EDIT, arguments = listOf(longArgument("id"))) {
+            BudgetEditScreen(
+                onBack = { navController.goBack() },
+                onEditExisting = {
+                    navController.navigate(Routes.budgetEdit(it)) {
+                        popUpTo(Routes.BUDGET_EDIT) { inclusive = true }
+                    }
+                },
+                onCreateCategory = {
+                    navController.navigate(Routes.categoryEdit(type = CategoryType.EXPENSE))
+                },
+            )
         }
         composable(Routes.ONBOARDING) {
             OnboardingScreen(onDone = { navController.goBack() })

@@ -16,6 +16,11 @@ object Routes {
 
     fun walletEdit(id: Long = -1) = "wallet?id=$id"
 
+    const val BUDGETS = "budgets"
+    const val BUDGET_EDIT = "budget?id={id}"
+
+    fun budgetEdit(id: Long = -1) = "budget?id=$id"
+
     const val CATEGORIES = "categories"
     const val CATEGORY_EDIT = "category?id={id}&type={type}"
 

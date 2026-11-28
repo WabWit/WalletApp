@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -34,6 +35,10 @@ private val entries = listOf(
     SettingsEntry(
         Routes.CATEGORIES, "Categories", "Expense and income categories and their tags",
         Icons.Outlined.Category,
+    ),
+    SettingsEntry(
+        Routes.BUDGETS, "Budgets", "Spending limits per expense category",
+        Icons.Outlined.PieChart,
     ),
 )
 
