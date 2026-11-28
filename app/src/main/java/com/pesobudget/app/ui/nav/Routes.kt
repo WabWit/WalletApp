@@ -1,5 +1,6 @@
 package com.pesobudget.app.ui.nav
 
+import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.TransactionType
 
 /** Navigation routes. An id of -1 means "create new". */
@@ -14,6 +15,12 @@ object Routes {
     const val WALLET_EDIT = "wallet?id={id}"
 
     fun walletEdit(id: Long = -1) = "wallet?id=$id"
+
+    const val CATEGORIES = "categories"
+    const val CATEGORY_EDIT = "category?id={id}&type={type}"
+
+    fun categoryEdit(id: Long = -1, type: CategoryType = CategoryType.EXPENSE) =
+        "category?id=$id&type=${type.name}"
 
     const val ADD = "add?id={id}&type={type}&from={from}&to={to}&amount={amount}"
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -29,6 +30,10 @@ private val entries = listOf(
     SettingsEntry(
         Routes.WALLETS, "Wallets", "Balances, order and archiving",
         Icons.Outlined.AccountBalanceWallet,
+    ),
+    SettingsEntry(
+        Routes.CATEGORIES, "Categories", "Expense and income categories and their tags",
+        Icons.Outlined.Category,
     ),
 )
 

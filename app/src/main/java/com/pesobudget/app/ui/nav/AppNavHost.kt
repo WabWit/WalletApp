@@ -11,12 +11,16 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.ZeroingTransfer
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.ScreenScaffold
+import com.pesobudget.app.ui.screens.addedit.AddEditScreen
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
+import com.pesobudget.app.ui.screens.settings.categories.CategoriesScreen
+import com.pesobudget.app.ui.screens.settings.categories.CategoryEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletsScreen
 
@@ -56,15 +60,37 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                 }
             }
         }
-        composable(Routes.ADD) {
-            ScreenScaffold("Add transaction", onBack = { navController.goBack() }) { padding ->
-                EmptyState(
-                    icon = Icons.Outlined.AccountBalanceWallet,
-                    title = "Nothing here yet",
-                    message = "All data stays on this device.",
-                    modifier = Modifier.padding(padding),
-                )
-            }
+        composable(
+            Routes.ADD,
+            arguments = listOf(
+                longArgument("id"),
+                stringArgument("type", TransactionType.EXPENSE.name),
+                longArgument("from"),
+                longArgument("to"),
+                longArgument("amount", default = 0),
+            ),
+        ) {
+            AddEditScreen(
+                onBack = { navController.goBack() },
+                onCreateWallet = { navController.navigate(Routes.walletEdit()) },
+                onCreateCategory = { navController.navigate(Routes.categoryEdit(type = it)) },
+            )
+        }
+        composable(Routes.CATEGORIES) {
+            CategoriesScreen(
+                onBack = { navController.goBack() },
+                onEdit = { navController.navigate(Routes.categoryEdit(it)) },
+                onAdd = { navController.navigate(Routes.categoryEdit(type = it)) },
+            )
+        }
+        composable(
+            Routes.CATEGORY_EDIT,
+            arguments = listOf(
+                longArgument("id"),
+                stringArgument("type", CategoryType.EXPENSE.name),
+            ),
+        ) {
+            CategoryEditScreen(onBack = { navController.goBack() })
         }
         composable(Routes.ONBOARDING) {
             OnboardingScreen(onDone = { navController.goBack() })
@@ -74,6 +100,11 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
 
 private fun longArgument(name: String, default: Long = -1L) = navArgument(name) {
     type = NavType.LongType
+    defaultValue = default
+}
+
+private fun stringArgument(name: String, default: String) = navArgument(name) {
+    type = NavType.StringType
     defaultValue = default
 }
 
