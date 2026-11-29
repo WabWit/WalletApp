@@ -10,49 +10,18 @@ Offline-only, single-user Android budgeting app. Kotlin, Jetpack Compose, Materi
 | Database | Room with KSP | Required |
 | Large lists | Paging 3 (`room-paging`) | 10,000+ transactions |
 | Dates | `java.time` | Native from API 26 |
-| Charts | Vico (bar, trend); Compose `Canvas` (donut) | Vico has no donut/pie chart in its stable Compose API (confirm at build time) |
+| Charts | Vico (bar, trend); Compose `Canvas` (donut) | Vico has no donut/pie chart in its stable Compose API |
 | Preferences | DataStore | Required |
 | Images | Coil | Required |
-| Backup format | ZIP containing `manifest.json`, `data.json`, `receipts/` | Single file, SAF-friendly |
+| Backup format | ZIP containing `backup.json` and `receipts/` | Single file, SAF-friendly |
 
 Library versions are pinned in `gradle/libs.versions.toml`. Builds are verified by GitHub Actions (`.github/workflows/android.yml`).
 
-## 2. File and package tree
+## 2. Files and packages
 
-```
-settings.gradle.kts, build.gradle.kts, gradle.properties, gradle/libs.versions.toml, gradlew
-README.md
-app/
-  build.gradle.kts, proguard-rules.pro, schemas/
-  src/main/AndroidManifest.xml            (no INTERNET, no notification permissions)
-  src/main/res/                           (strings, themes, adaptive icon, FileProvider paths)
-  src/main/java/com/pesobudget/app/
-    PesoBudgetApp.kt, MainActivity.kt, AppContainer.kt
-    domain/
-      model/       Enums.kt, TransactionDraft.kt, CsvModels.kt
-      money/       Money.kt, WalletBalance.kt
-      period/      BudgetPeriod.kt
-      usecase/     BudgetMath.kt, TransactionValidation.kt
-      csv/         CsvCodec.kt, CsvImportPlanner.kt
-    data/
-      entity/      one file per entity, Relations.kt
-      dao/         WalletDao, CategoryDao, TagDao, TransactionDao, AttachmentDao,
-                   BudgetDao, StatsDao, BackupDao
-      database/    AppDatabase.kt, Converters.kt
-      repository/  Wallet, Category, Transaction, Attachment, Budget, Stats,
-                   Preferences, Csv, Backup
-    ui/
-      nav/         AppNavHost.kt, Destinations.kt, BottomBar.kt
-      theme/       Color.kt, Theme.kt, Type.kt
-      components/  AmountText, MoneyField, EmptyState, ErrorState, BudgetProgress,
-                   Pickers, ConfirmDialog, IconCatalog, DelayedLoading
-      screens/     onboarding/ dashboard/ transactions/ addedit/ statistics/
-                   settings/{wallets,categories,budgets,appearance,data,about}/
-  src/test/java/com/pesobudget/app/       pure unit tests
-  src/androidTest/java/com/pesobudget/app/ DAO and backup round-trip tests
-```
-
-Each screen folder holds a `Screen.kt`, a `ViewModel.kt` and an immutable `UiState`.
+One module, `app`, with the layers `domain` (plain Kotlin), `data` (Room, repositories) and
+`ui` (Compose). The current package layout, CSV format and backup format are described in
+[the README](../README.md). All tests are JVM tests under `app/src/test`.
 
 ## 3. Room schema
 
@@ -138,6 +107,6 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 - [x] 9. Dashboard
 - [x] 10. Statistics and charts
 - [x] 11. Settings, CSV, backup/restore
-- [ ] 12. Empty states, accessibility, edge-to-edge polish
+- [x] 12. Empty states, accessibility, edge-to-edge polish
 
-Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit.
+Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit. Lint runs as well from milestone 12.
