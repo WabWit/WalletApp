@@ -101,6 +101,23 @@ apksigner verify --print-certs app-release.apk
 be the same as in the previous build. Each CI run shows it in the run's summary.
 `keytool -list -v -keystore walletapp.jks -alias walletapp` shows your key's fingerprint.
 
+## Updating from an earlier debug build
+
+Debug APKs made before stable signing were each signed with a temporary key that no longer
+exists. The **first** install of a build signed with your key cannot update one of them:
+Android rejects it with `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (on the phone, usually just "App
+not installed"). Move your data across once:
+
+1. In the old app, open **Settings > Data > Back up** and save the zip somewhere that survives
+   uninstalling, such as Downloads or another device.
+2. Uninstall the old app. This erases its data, so check first that the zip is there.
+3. Install the new APK: `release-apk` from a GitHub Actions run made after you added the four
+   [signing secrets](#signing).
+4. Open **Settings > Data > Restore**, pick the zip, then check your wallet balances.
+
+From the second build signed with your key onward, installing updates the app in place and your
+data stays. This also holds between its debug and release APKs.
+
 ## Architecture
 
 One Gradle module, `app`, in three layers:
