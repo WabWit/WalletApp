@@ -50,6 +50,11 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // A plain-text report that CI can print.
+        textReport = true
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

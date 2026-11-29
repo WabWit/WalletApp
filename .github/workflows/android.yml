@@ -34,6 +34,10 @@ jobs:
           grep -E '^e: |^FAILURE|^\* What went wrong|error:| FAILED' -A2 build.log | head -n 10 |
             while IFS= read -r line; do echo "::error::$line"; done
 
+      - name: Show lint findings
+        if: always()
+        run: cat app/build/reports/lint-results-debug.txt 2>/dev/null || echo "No lint report."
+
       - name: Check that the APK requests no network or notification permission
         run: |
           aapt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
