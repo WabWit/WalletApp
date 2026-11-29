@@ -17,11 +17,15 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pesobudget.app.ui.components.CappedFontScale
 
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
@@ -34,7 +38,7 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
 /** Five fixed items. The middle one is an action, not a tab. */
 @Composable
 fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
-    // Bar labels barely grow, so five items fit side by side without cutting words off.
+    // Bar labels stop growing early, because five items share the width.
     CappedFontScale(MAX_LABEL_SCALE) {
         NavigationBar {
             @Composable
@@ -43,7 +47,7 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
                     selected = tab == selected,
                     onClick = { onSelect(tab) },
                     icon = { Icon(tab.icon, contentDescription = null) },
-                    label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { BarLabel(tab.label) },
                 )
             }
             item(Tab.DASHBOARD)
@@ -74,4 +78,21 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
     }
 }
 
-private const val MAX_LABEL_SCALE = 1.05f
+/** A one-line label that shrinks, rather than cuts off, when its slot is narrow. */
+@Composable
+private fun BarLabel(text: String) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    Text(
+        text,
+        maxLines = 1,
+        softWrap = false,
+        fontSize = MaterialTheme.typography.labelMedium.fontSize * scale,
+        letterSpacing = 0.sp,
+        onTextLayout = {
+            if (it.didOverflowWidth && scale > MIN_LABEL_FIT) scale *= 0.95f
+        },
+    )
+}
+
+private const val MAX_LABEL_SCALE = 1.15f
+private const val MIN_LABEL_FIT = 0.7f
