@@ -114,6 +114,12 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+// The debug and release runs of Room write the same schema file. Run in parallel, one can read
+// it while the other has only just created it, and fail with "Empty schema file".
+tasks.configureEach {
+    if (name == "kspReleaseKotlin") mustRunAfter("kspDebugKotlin")
+}
+
 // Robolectric's Android runtime is resolved by Gradle, so it is cached with other
 // dependencies instead of being downloaded again while the tests run.
 // Two versions are needed: the SDK the tests run on, and the compile SDK, which
