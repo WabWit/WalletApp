@@ -4,13 +4,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
@@ -28,7 +30,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -52,6 +53,7 @@ import com.pesobudget.app.ui.components.ConfirmDialog
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
+import com.pesobudget.app.ui.components.LoadState
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.appViewModel
@@ -65,7 +67,7 @@ fun CategoriesScreen(
 ) {
     val viewModel = appViewModel { c, handle -> CategoriesViewModel(handle, c.categories) }
     val state by viewModel.state.collectImmediately()
-    var currentType by rememberSaveable { mutableStateOf(CategoryType.EXPENSE) }
+    val currentType = (state as? LoadState.Ready)?.data?.type ?: CategoryType.EXPENSE
 
     ScreenScaffold(
         title = "Categories",
@@ -77,11 +79,12 @@ fun CategoriesScreen(
         },
     ) { padding ->
         LoadStateContent(state, viewModel::retry, Modifier.padding(padding)) { data ->
-            currentType = data.type
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding(),
             ) {
                 TabRow(selectedTabIndex = data.type.ordinal) {
                     for (type in CategoryType.entries) {
@@ -213,21 +216,28 @@ private fun CategoryRow(
         }
         if (expanded) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (tag in item.tags) {
-                        InputChip(
-                            selected = false,
-                            onClick = { viewModel.show(CategoryDialog.RenameTag(tag)) },
-                            label = { Text(tag.name) },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { viewModel.show(CategoryDialog.DeleteTag(tag)) },
-                                ) {
-                                    Icon(Icons.Outlined.Close, "Delete tag ${tag.name}")
+                for (tag in item.tags) {
+                    // Rows keep renaming and deleting as two separate, full-size targets.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            tag.name,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClickLabel = "Rename tag") {
+                                    viewModel.show(CategoryDialog.RenameTag(tag))
                                 }
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
+                                .heightIn(min = 48.dp)
+                                .wrapContentHeight()
+                                .padding(horizontal = 8.dp),
                         )
+                        IconButton(
+                            onClick = { viewModel.show(CategoryDialog.DeleteTag(tag)) },
+                        ) {
+                            Icon(Icons.Outlined.Close, "Delete tag ${tag.name}")
+                        }
                     }
                 }
                 OutlinedTextField(

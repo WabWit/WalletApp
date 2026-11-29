@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.SuggestedCategories
+import com.pesobudget.app.ui.components.CappedFontScale
 import com.pesobudget.app.ui.components.SectionHeader
 import com.pesobudget.app.ui.components.WalletFormFields
 import com.pesobudget.app.ui.components.appViewModel
@@ -169,14 +170,16 @@ private fun Categories(state: OnboardingUiState, viewModel: OnboardingViewModel)
         }
     }
     SectionHeader("Your own")
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        CategoryType.entries.forEachIndexed { index, type ->
-            SegmentedButton(
-                selected = state.customType == type,
-                onClick = { viewModel.setCustomType(type) },
-                shape = SegmentedButtonDefaults.itemShape(index, CategoryType.entries.size),
-            ) {
-                Text(if (type == CategoryType.EXPENSE) "Expense" else "Income")
+    CappedFontScale {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            CategoryType.entries.forEachIndexed { index, type ->
+                SegmentedButton(
+                    selected = state.customType == type,
+                    onClick = { viewModel.setCustomType(type) },
+                    shape = SegmentedButtonDefaults.itemShape(index, CategoryType.entries.size),
+                ) {
+                    Text(if (type == CategoryType.EXPENSE) "Expense" else "Income")
+                }
             }
         }
     }

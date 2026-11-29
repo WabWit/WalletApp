@@ -2,6 +2,7 @@ package com.pesobudget.app.ui.screens.settings.categories
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.usecase.NameRules
+import com.pesobudget.app.ui.components.CappedFontScale
 import com.pesobudget.app.ui.components.ColorPicker
 import com.pesobudget.app.ui.components.DelayedLoading
 import com.pesobudget.app.ui.components.IconPicker
@@ -52,21 +54,24 @@ fun CategoryEditScreen(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!state.isEditing) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    CategoryType.entries.forEachIndexed { index, type ->
-                        SegmentedButton(
-                            selected = form.type == type,
-                            onClick = { viewModel.setForm(form.copy(type = type)) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index, CategoryType.entries.size,
-                            ),
-                        ) { Text(if (type == CategoryType.EXPENSE) "Expense" else "Income") }
+                CappedFontScale {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        CategoryType.entries.forEachIndexed { index, type ->
+                            SegmentedButton(
+                                selected = form.type == type,
+                                onClick = { viewModel.setForm(form.copy(type = type)) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index, CategoryType.entries.size,
+                                ),
+                            ) { Text(if (type == CategoryType.EXPENSE) "Expense" else "Income") }
+                        }
                     }
                 }
             }

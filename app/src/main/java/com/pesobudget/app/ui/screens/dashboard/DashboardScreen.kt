@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -118,9 +119,11 @@ fun DashboardScreen(actions: DashboardActions) {
                     items(data.activeBudgets, key = { "b${it.budget.id}" }) { status ->
                         BudgetCard(
                             status,
-                            Modifier.clickable(onClickLabel = "Edit budget") {
-                                actions.editBudget(status.budget.id)
-                            },
+                            Modifier
+                                .clip(CardDefaults.shape)
+                                .clickable(onClickLabel = "Edit budget") {
+                                    actions.editBudget(status.budget.id)
+                                },
                         )
                     }
                 }

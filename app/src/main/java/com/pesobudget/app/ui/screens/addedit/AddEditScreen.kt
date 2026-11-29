@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +45,7 @@ import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.ValidationError
+import com.pesobudget.app.ui.components.CappedFontScale
 import com.pesobudget.app.ui.components.ConfirmDialog
 import com.pesobudget.app.ui.components.DateButton
 import com.pesobudget.app.ui.components.DropdownField
@@ -110,6 +112,7 @@ fun AddEditScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
+                        .consumeWindowInsets(padding)
                         .imePadding(),
                 ) {
                     Column(
@@ -186,14 +189,16 @@ private fun FormFields(
     val transfer = form.type == TransactionType.TRANSFER
     fun errorIf(error: ValidationError, message: String) = message.takeIf { error in errors }
 
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        TransactionType.entries.forEachIndexed { index, type ->
-            SegmentedButton(
-                selected = form.type == type,
-                onClick = { viewModel.edit { it.withType(type) } },
-                shape = SegmentedButtonDefaults.itemShape(index, TransactionType.entries.size),
-                icon = {},
-            ) { Text(type.label(), maxLines = 1) }
+    CappedFontScale {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            TransactionType.entries.forEachIndexed { index, type ->
+                SegmentedButton(
+                    selected = form.type == type,
+                    onClick = { viewModel.edit { it.withType(type) } },
+                    shape = SegmentedButtonDefaults.itemShape(index, TransactionType.entries.size),
+                    icon = {},
+                ) { Text(type.label(), maxLines = 1) }
+            }
         }
     }
     MoneyField(
@@ -315,13 +320,15 @@ private fun TransferFields(ui: AddEditUiState, viewModel: AddEditViewModel) {
         modifier = Modifier.testTag("fee"),
     )
     SectionHeader("Who pays the fee")
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        FeePayer.entries.forEachIndexed { index, payer ->
-            SegmentedButton(
-                selected = form.feePayer == payer,
-                onClick = { viewModel.edit { it.copy(feePayer = payer) } },
-                shape = SegmentedButtonDefaults.itemShape(index, FeePayer.entries.size),
-            ) { Text(if (payer == FeePayer.SOURCE) "Source" else "Destination") }
+    CappedFontScale {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            FeePayer.entries.forEachIndexed { index, payer ->
+                SegmentedButton(
+                    selected = form.feePayer == payer,
+                    onClick = { viewModel.edit { it.copy(feePayer = payer) } },
+                    shape = SegmentedButtonDefaults.itemShape(index, FeePayer.entries.size),
+                ) { Text(if (payer == FeePayer.SOURCE) "Source" else "Destination") }
+            }
         }
     }
     if (ui.transferPreview.isNotEmpty()) {

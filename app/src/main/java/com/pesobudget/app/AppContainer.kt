@@ -1,7 +1,8 @@
 package com.pesobudget.app
 
 import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.repository.AttachmentStore
 import com.pesobudget.app.data.repository.BackupRepository
@@ -21,8 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-private val Context.settingsStore by preferencesDataStore(name = "settings")
-
 /** Manual dependency injection: one instance of everything, owned by the application. */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -32,7 +31,14 @@ class AppContainer(context: Context) {
     private val database by lazy { AppDatabase.create(appContext) }
 
     val attachments = AttachmentStore(appContext)
-    val preferences by lazy { PreferencesRepository(appContext.settingsStore) }
+    val preferences by lazy {
+        // The application owns one container, so the file has exactly one store.
+        PreferencesRepository(
+            PreferenceDataStoreFactory.create {
+                appContext.preferencesDataStoreFile("settings")
+            },
+        )
+    }
     val wallets by lazy { WalletRepository(database, time) }
     val categories by lazy { CategoryRepository(database) }
     val transactions by lazy { TransactionRepository(database, attachments, time) }

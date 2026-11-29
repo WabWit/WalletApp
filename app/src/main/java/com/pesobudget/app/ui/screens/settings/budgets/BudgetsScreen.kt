@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -137,7 +139,9 @@ private fun BudgetItem(
     var menu by remember { mutableStateOf(false) }
     BudgetCard(
         status = status,
-        modifier = Modifier.clickable(onClickLabel = "Edit", onClick = onEdit),
+        modifier = Modifier
+            .clip(CardDefaults.shape)
+            .clickable(onClickLabel = "Edit", onClick = onEdit),
     ) {
         Box {
             IconButton(onClick = { menu = true }) {

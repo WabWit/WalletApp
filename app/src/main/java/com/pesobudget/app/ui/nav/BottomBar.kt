@@ -17,14 +17,12 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.pesobudget.app.ui.components.CappedFontScale
 
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     DASHBOARD(Routes.DASHBOARD, "Dashboard", Icons.Outlined.Dashboard),
@@ -36,10 +34,8 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
 /** Five fixed items. The middle one is an action, not a tab. */
 @Composable
 fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
-    // Bar labels stop growing past a point so five items never clip one another.
-    val density = LocalDensity.current
-    val capped = Density(density.density, density.fontScale.coerceAtMost(MAX_LABEL_SCALE))
-    CompositionLocalProvider(LocalDensity provides capped) {
+    // Bar labels barely grow, so five items fit side by side without cutting words off.
+    CappedFontScale(MAX_LABEL_SCALE) {
         NavigationBar {
             @Composable
             fun item(tab: Tab) {
@@ -78,4 +74,4 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
     }
 }
 
-private const val MAX_LABEL_SCALE = 1.15f
+private const val MAX_LABEL_SCALE = 1.05f

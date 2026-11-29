@@ -131,4 +131,8 @@ dependencies {
     robolectricCompileSdk(libs.robolectric.compileSdk)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.coroutines.test)
+    // Screens are launched and driven under Robolectric.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
 }
