@@ -116,11 +116,14 @@ fun FilterSheet(
                 }
             }
 
-            if (options.wallets.isNotEmpty()) {
+            // Archived wallets are hidden, unless one is still chosen and has to be removable.
+            val wallets = options.wallets
+                .map { it.wallet }
+                .filter { !it.isArchived || it.id in form.walletIds }
+            if (wallets.isNotEmpty()) {
                 SectionHeader("Wallet")
                 Chips {
-                    for (item in options.wallets) {
-                        val wallet = item.wallet
+                    for (wallet in wallets) {
                         val name =
                             if (wallet.isArchived) "${wallet.name} (archived)" else wallet.name
                         Chip(name, wallet.id in form.walletIds) {

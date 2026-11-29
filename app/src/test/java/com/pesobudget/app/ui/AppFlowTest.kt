@@ -326,6 +326,20 @@ class AppFlowTest {
         compose.tap("Archive")
         compose.await(button("Show archived (1)"))
         compose.awaitGone(hasContentDescription("Options for Cash"))
+
+        // Gone from pickers and filters, but its history stays and says it is archived.
+        compose.tapDescribed("Back")
+        compose.tap("History")
+        compose.await(button("Cash (archived)", substring = true))
+        compose.tapDescribed("Filters", substring = true)
+        compose.await(button("Bank"))
+        compose.awaitGone(button("Cash", substring = false))
+        compose.scrollAndTap("Done")
+        compose.awaitGone(button("Done"))
+        openAddScreen()
+        compose.scrollAndTap("Wallet")
+        compose.await(button("Bank · ", substring = true))
+        compose.awaitGone(button("Cash · ", substring = true))
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.paging.PagingSource
 import com.pesobudget.app.data.dao.TransactionQuery
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.SplitDraft
+import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.RangePreset
@@ -12,12 +13,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
 class TransactionQueryTest {
@@ -158,6 +161,109 @@ class TransactionQueryTest {
         assertEquals(listOf(lunch), find(filter))
         assertEquals(emptyList<Long>(), find(filter.copy(walletIds = setOf(bank))))
         assertEquals(emptyList<Long>(), find(filter.copy(tagIds = setOf(work), query = "meralco")))
+    }
+
+    /**
+     * Turns each of the eight kinds of search and filter on and off, in all 256 ways, over a
+     * random ledger, and compares the query with the same rules written in plain Kotlin.
+     */
+    @Test
+    fun everyCombinationOfSearchAndFiltersMatchesAPlainImplementation() = runBlocking {
+        val random = Random(7)
+        val other = repo.categories.addTag(bills, "monthly").value()
+        val categoryNames = mapOf(food to "Food", bills to "Utilities")
+        val tagNames = mapOf(work to "officemates", other to "monthly")
+        val tagOf = mapOf(food to work, bills to other)
+        val walletNames = mapOf(cash to "Cash", bank to "BPI Bank", gcash to "GCash")
+        val wallets = walletNames.keys.toList()
+        val notes = listOf(null, "groceries", "monthly dues", "cash advance", "load")
+
+        val saved = (1..80).map {
+            val day = random.nextInt(1, 29)
+            val month = random.nextInt(10, 12)
+            val date = "2026-%02d-%02dT%02d:00".format(month, day, random.nextInt(0, 24))
+            val amount = random.nextLong(1, 40) * 2_500
+            val from = wallets.random(random)
+            val note = notes.random(random)
+            val draft = if (random.nextInt(4) == 0) {
+                val to = wallets.filter { it != from }.random(random)
+                repo.transfer(from, to, amount, date = date).copy(note = note)
+            } else {
+                val parts = if (random.nextBoolean()) {
+                    listOf(food, bills)
+                } else {
+                    listOf(listOf(food, bills).random(random))
+                }
+                val shares = if (parts.size == 2) listOf(amount - 500, 500L) else listOf(amount)
+                repo.draft(from, parts[0], amount, date = date, note = note).copy(
+                    splits = parts.mapIndexed { index, category ->
+                        val tags = if (random.nextBoolean()) {
+                            setOf(tagOf.getValue(category))
+                        } else {
+                            emptySet()
+                        }
+                        SplitDraft(category, shares[index], tagIds = tags)
+                    },
+                )
+            }
+            repo.save(draft) to draft
+        }
+        // Start from this test's own rows only.
+        listOf(lunch, salary, split, move).forEach { repo.transactions.delete(it).value() }
+
+        val today = LocalDate.parse("2026-11-28")
+        var nonEmpty = 0
+        for (query in listOf("monthly", "cash", "25.00")) {
+            for (mask in 0 until 128) {
+                fun on(bit: Int) = mask and (1 shl bit) != 0
+                for (withQuery in listOf(false, true)) {
+                    val filter = TransactionFilter(
+                        query = if (withQuery) query else "",
+                        types = if (on(0)) setOf(TransactionType.EXPENSE) else emptySet(),
+                        walletIds = if (on(1)) setOf(cash, gcash) else emptySet(),
+                        categoryIds = if (on(2)) setOf(bills) else emptySet(),
+                        tagIds = if (on(3)) setOf(other, work) else emptySet(),
+                        range = if (on(4)) RangeSelection(RangePreset.THIS_MONTH) else null,
+                        minAmount = if (on(5)) 20_000 else null,
+                        maxAmount = if (on(6)) 70_000 else null,
+                    )
+                    val expected = saved.filter { (_, d) ->
+                        val amount = d.amount!!
+                        val range = filter.range?.resolve(today, DayOfWeek.SUNDAY)
+                        val text = filter.query
+                        val names = listOf(d.walletId, d.toWalletId).map { walletNames[it] }
+                        val words = listOfNotNull(d.note) + names.filterNotNull() +
+                            d.splits.flatMap { s ->
+                                listOfNotNull(categoryNames[s.categoryId]) +
+                                    s.tagIds.map { tagNames.getValue(it) }
+                            }
+                        val amounts = (d.splits.map { it.amount!! } + amount)
+                            .map { "%d.%02d".format(it / 100, it % 100) }
+                        (filter.types.isEmpty() || d.type in filter.types) &&
+                            (filter.walletIds.isEmpty() || d.walletId in filter.walletIds ||
+                                d.toWalletId in filter.walletIds) &&
+                            (filter.categoryIds.isEmpty() ||
+                                d.splits.any { it.categoryId in filter.categoryIds }) &&
+                            (filter.tagIds.isEmpty() ||
+                                d.splits.any { s -> s.tagIds.any { it in filter.tagIds } }) &&
+                            (range == null || (d.dateTime >= range.startMillis(repo.zone) &&
+                                d.dateTime < range.endMillisExclusive(repo.zone))) &&
+                            (filter.minAmount == null || amount >= filter.minAmount!!) &&
+                            (filter.maxAmount == null || amount <= filter.maxAmount!!) &&
+                            (text.isEmpty() || words.any { it.contains(text, ignoreCase = true) } ||
+                                (text[0].isDigit() && amounts.any { text in it }))
+                    }.sortedWith(
+                        compareByDescending<Pair<Long, TransactionDraft>> { it.second.dateTime }
+                            .thenByDescending { it.first },
+                    ).map { it.first }
+
+                    assertEquals(filter.toString(), expected, find(filter))
+                    if (expected.isNotEmpty()) nonEmpty++
+                }
+            }
+        }
+        // Guards against a comparison that passes only because nothing ever matches.
+        assertTrue("only $nonEmpty combinations matched anything", nonEmpty > 200)
     }
 
     @Test

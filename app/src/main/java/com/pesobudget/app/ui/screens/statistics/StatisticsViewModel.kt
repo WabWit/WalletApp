@@ -40,10 +40,15 @@ data class StatisticsUiState(
     val filter: StatsFilter,
     val range: DateRange,
     val statistics: Statistics,
-    /** Every wallet, for the filter. */
+    /** Every wallet, archived included. */
     val wallets: List<WalletWithBalance>,
 ) {
     val selectedWallet: WalletWithBalance? = wallets.find { it.wallet.id == filter.walletId }
+
+    /** Archived wallets are hidden, unless one was archived while it was the filter. */
+    val walletChoices: List<WalletWithBalance> = wallets.filter {
+        !it.wallet.isArchived || it.wallet.id == filter.walletId
+    }
 
     /** Current balances to compare; archived wallets are left out. */
     val comparison: List<WalletWithBalance> = wallets.filter {

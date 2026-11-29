@@ -22,10 +22,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Build and test
+      - name: Build, test and lint
         run: |
           set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest --stacktrace 2>&1 | tee build.log
+          ./gradlew assembleDebug testDebugUnitTest lintDebug --stacktrace 2>&1 | tee build.log
 
       # Annotations are readable through the API, even where full logs are not.
       - name: Surface errors

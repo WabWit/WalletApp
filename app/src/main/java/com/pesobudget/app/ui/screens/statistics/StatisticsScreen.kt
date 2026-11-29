@@ -115,7 +115,7 @@ private fun Filters(data: StatisticsUiState, viewModel: StatisticsViewModel, for
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (data.wallets.isNotEmpty()) {
-            val choices = listOf(WalletChoice(null, "All wallets")) + data.wallets.map {
+            val choices = listOf(WalletChoice(null, "All wallets")) + data.walletChoices.map {
                 val suffix = if (it.wallet.isArchived) " (archived)" else ""
                 WalletChoice(it.wallet.id, it.wallet.name + suffix)
             }

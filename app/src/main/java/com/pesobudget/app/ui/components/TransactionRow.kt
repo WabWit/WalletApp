@@ -79,12 +79,15 @@ fun TransactionRow(item: TransactionWithDetails, modifier: Modifier = Modifier) 
             val destination = item.toWallet
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             if (transfer && destination != null) {
-                val spoken = "From ${item.wallet.name} to ${destination.name}"
+                val from = walletLabel(item.wallet)
+                val to = walletLabel(destination)
+                // The arrow is read aloud as words.
+                val spoken = "From ${from.text} to ${to.text}"
                 Text(
                     buildAnnotatedString {
-                        append(walletLabel(item.wallet))
+                        append(from)
                         append(" → ")
-                        append(walletLabel(destination))
+                        append(to)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
