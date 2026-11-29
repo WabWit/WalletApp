@@ -20,6 +20,7 @@ fun populateForTour() {
     val cash = UiData.wallet("Cash", 100_000)
     val bank = UiData.wallet("Bank", 123_456_789, WalletType.BANK)
     val savings = UiData.wallet("Ipon", 0, WalletType.SAVINGS)
+    UiData.wallet("Utang", -250_000, WalletType.DEBT)
     val old = UiData.wallet("Old", 0)
     runBlocking { container().wallets.archive(old) }
     val food = UiData.category("Food")

@@ -19,13 +19,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.ZeroingTransfer
 import com.pesobudget.app.ui.components.DelayedLoading
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.WalletFormFields
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.collectImmediately
+import com.pesobudget.app.ui.components.walletBalanceLabel
 
 @Composable
 fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) {
@@ -54,11 +54,16 @@ fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) 
         ) {
             if (state.isEditing) {
                 Text(
-                    "Current balance: ${Money.format(state.balance)}",
+                    "Current balance: ${walletBalanceLabel(state.form.type, state.balance)}",
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            WalletFormFields(state.form, viewModel::setForm, balanceEnabled = !state.isArchived)
+            WalletFormFields(
+                state.form,
+                viewModel::setForm,
+                balanceEnabled = !state.isArchived,
+                isNew = !state.isEditing,
+            )
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 onClick = viewModel::save,

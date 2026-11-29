@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -45,8 +46,10 @@ import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.ScreenScaffold
+import com.pesobudget.app.ui.components.WalletBalanceText
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.label
+import com.pesobudget.app.ui.theme.LocalStatusColors
 
 @Composable
 fun WalletsScreen(
@@ -90,6 +93,9 @@ fun WalletsScreen(
                         Column(Modifier.padding(16.dp)) {
                             SummaryLine("Available", data.summary.available)
                             SummaryLine("Savings", data.summary.savings)
+                            if (data.summary.hasDebtWallet) {
+                                SummaryLine("Total debt", data.summary.totalDebt, owed = true)
+                            }
                             SummaryLine("Net worth", data.summary.netWorth)
                         }
                     }
@@ -133,10 +139,13 @@ fun WalletsScreen(
 }
 
 @Composable
-private fun SummaryLine(label: String, amount: Long) {
+private fun SummaryLine(label: String, amount: Long, owed: Boolean = false) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, Modifier.weight(1f))
-        AmountText(amount)
+        AmountText(
+            amount,
+            color = if (owed && amount > 0) LocalStatusColors.current.liability else Color.Unspecified,
+        )
     }
 }
 
@@ -173,7 +182,11 @@ private fun WalletRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // Below the name, so large text never squeezes the amount off screen.
-            AmountText(item.balance, style = MaterialTheme.typography.titleMedium)
+            WalletBalanceText(
+                wallet.type,
+                item.balance,
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
         Box {
             IconButton(onClick = { menu = true }) {

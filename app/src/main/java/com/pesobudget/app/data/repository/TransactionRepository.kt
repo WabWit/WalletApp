@@ -105,7 +105,17 @@ class TransactionRepository(
         val walletId = requireNotNull(draft.walletId)
         val toWalletId = if (transfer) requireNotNull(draft.toWalletId) else null
         for (id in listOfNotNull(walletId, toWalletId)) {
-            db.walletDao().getById(id) ?: return invalid("The selected wallet no longer exists.")
+            val wallet = db.walletDao().getById(id)
+                ?: return invalid("The selected wallet no longer exists.")
+            if (draft.type == TransactionType.INCOME &&
+                !LedgerRules.mayReceiveIncome(
+                    id, wallet.type, existing?.transaction?.toLedgerEntry(),
+                )
+            ) {
+                return invalid(
+                    "Income can’t go into a debt wallet. Record money paid into it as a transfer.",
+                )
+            }
         }
 
         val now = time.nowMillis()

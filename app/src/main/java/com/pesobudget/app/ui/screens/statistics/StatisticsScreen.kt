@@ -34,8 +34,10 @@ import com.pesobudget.app.ui.components.DropdownField
 import com.pesobudget.app.ui.components.Formats
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.ScreenScaffold
+import com.pesobudget.app.ui.components.WalletBalanceText
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.rememberFormats
+import com.pesobudget.app.ui.components.walletBalanceLabel
 import com.pesobudget.app.ui.screens.history.label
 import com.pesobudget.app.ui.theme.LocalStatusColors
 
@@ -153,6 +155,10 @@ private fun Summary(data: StatisticsUiState) {
         line("Expense", totals.expense, "expense", colors.negative)
         line("Net", totals.net, "net", if (totals.net < 0) colors.negative else plain)
         line("Transfer fees", totals.fees, "fees", plain)
+        if (data.balances.hasDebtWallet) {
+            val debt = data.balances.totalDebt
+            line("Total debt now", debt, "stats_debt", if (debt > 0) colors.liability else plain)
+        }
         Text(
             "Transfer fees are tracked separately and are not part of expense or budgets.",
             style = MaterialTheme.typography.bodySmall,
@@ -215,7 +221,9 @@ private fun Balances(data: StatisticsUiState) {
                 labels = wallets.map { shorten(it.wallet.name) },
                 maxLabels = 4,
                 description = "Wallet balance chart. " +
-                    wallets.joinToString { "${it.wallet.name} ${Money.format(it.balance)}" },
+                    wallets.joinToString {
+                        "${it.wallet.name} ${walletBalanceLabel(it.wallet.type, it.balance)}"
+                    },
             )
             for (item in wallets) {
                 FlowRow(
@@ -225,7 +233,7 @@ private fun Balances(data: StatisticsUiState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(item.wallet.name)
-                    AmountText(item.balance)
+                    WalletBalanceText(item.wallet.type, item.balance)
                 }
             }
         }

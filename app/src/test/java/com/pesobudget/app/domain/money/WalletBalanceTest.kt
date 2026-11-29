@@ -133,6 +133,107 @@ class WalletBalanceTest {
         assertEquals(9_950, summary.netWorth)
     }
 
+    private fun standing(type: WalletType, balance: Long, archived: Boolean = false) =
+        WalletStanding(type, archived, balance)
+
+    @Test
+    fun debtLeavesAvailableAndSavingsAloneAndLowersNetWorth() {
+        val assets = listOf(standing(WalletType.CASH, 100_000), standing(WalletType.SAVINGS, 50_000))
+        val without = BalanceSummary.of(assets)
+        val with = BalanceSummary.of(assets + standing(WalletType.DEBT, -300_000))
+
+        assertEquals(100_000, without.available)
+        assertEquals(100_000, with.available)
+        assertEquals(50_000, with.savings)
+        assertEquals(0, without.totalDebt)
+        assertEquals(300_000, with.totalDebt)
+        assertEquals(150_000, without.netWorth)
+        assertEquals(150_000L - 300_000, with.netWorth)
+        assertFalse(without.hasDebtWallet)
+        assertTrue(with.hasDebtWallet)
+    }
+
+    @Test
+    fun totalDebtNetsTheDebtWalletsAndIsNeverBelowZero() {
+        val partlyOffset = BalanceSummary.of(
+            listOf(standing(WalletType.DEBT, -300_000), standing(WalletType.DEBT, 100_000)),
+        )
+        assertEquals(200_000, partlyOffset.totalDebt)
+        assertEquals(-200_000, partlyOffset.netWorth)
+
+        val overpaid = BalanceSummary.of(
+            listOf(standing(WalletType.CASH, 1_000), standing(WalletType.DEBT, 500)),
+        )
+        assertEquals(0, overpaid.totalDebt)
+        assertEquals(1_000, overpaid.available)
+        assertEquals(1_500, overpaid.netWorth)
+    }
+
+    @Test
+    fun archivedDebtWalletsAreNotCounted() {
+        val summary = BalanceSummary.of(
+            listOf(
+                standing(WalletType.CASH, 1_000),
+                standing(WalletType.DEBT, -700, archived = true),
+            ),
+        )
+        assertEquals(0, summary.totalDebt)
+        assertEquals(1_000, summary.netWorth)
+        assertFalse(summary.hasDebtWallet)
+    }
+
+    /** Wallet [a] is cash and wallet [b] is a debt wallet. */
+    private fun cashAndDebt(cash: Long, debt: Long, entry: LedgerEntry? = null): BalanceSummary {
+        val entries = listOfNotNull(entry)
+        return BalanceSummary.of(
+            listOf(
+                standing(WalletType.CASH, WalletBalance.of(a, cash, entries)),
+                standing(WalletType.DEBT, WalletBalance.of(b, debt, entries)),
+            ),
+        )
+    }
+
+    @Test
+    fun borrowingRaisesCashAndDebtButNotNetWorth() {
+        val after = cashAndDebt(0, -300_000, LedgerEntry(TRANSFER, b, a, 300_000))
+        assertEquals(300_000, after.available)
+        assertEquals(600_000, after.totalDebt)
+        assertEquals(cashAndDebt(0, -300_000).netWorth, after.netWorth)
+    }
+
+    @Test
+    fun repayingLowersCashAndDebtButNotNetWorth() {
+        val after = cashAndDebt(500_000, -300_000, LedgerEntry(TRANSFER, a, b, 100_000))
+        assertEquals(400_000, after.available)
+        assertEquals(200_000, after.totalDebt)
+        assertEquals(200_000, after.netWorth)
+    }
+
+    @Test
+    fun aFeeOnABorrowOrRepaymentLowersNetWorthWhoeverPays() {
+        for (payer in FeePayer.entries) {
+            val borrow = cashAndDebt(0, -300_000, LedgerEntry(TRANSFER, b, a, 10_000, 250, payer))
+            val repay =
+                cashAndDebt(500_000, -300_000, LedgerEntry(TRANSFER, a, b, 10_000, 250, payer))
+            val sourcePays = payer == FeePayer.SOURCE
+
+            assertEquals(if (sourcePays) 10_000L else 9_750L, borrow.available)
+            assertEquals(if (sourcePays) 310_250L else 310_000L, borrow.totalDebt)
+            assertEquals(-300_250, borrow.netWorth)
+            assertEquals(if (sourcePays) 489_750L else 490_000L, repay.available)
+            assertEquals(if (sourcePays) 290_000L else 290_250L, repay.totalDebt)
+            assertEquals(199_750, repay.netWorth)
+        }
+    }
+
+    @Test
+    fun anExpenseFromDebtAddsToTheDebtAndLeavesAvailableAlone() {
+        val after = cashAndDebt(100_000, -300_000, LedgerEntry(EXPENSE, b, amount = 40_000))
+        assertEquals(100_000, after.available)
+        assertEquals(340_000, after.totalDebt)
+        assertEquals(-240_000, after.netWorth)
+    }
+
     @Test
     fun onlyZeroBalanceCanBeArchived() {
         assertTrue(WalletBalance.canArchive(0))

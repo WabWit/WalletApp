@@ -99,18 +99,43 @@ object WalletBalance {
 
 data class WalletStanding(val type: WalletType, val isArchived: Boolean, val balance: Long)
 
-data class BalanceSummary(val available: Long, val savings: Long) {
-    val netWorth: Long get() = available + savings
+/** Totals over the wallets that are not archived. */
+data class BalanceSummary(
+    /** Everything except savings and debt wallets. */
+    val available: Long,
+    val savings: Long,
+    /** The debt wallets' balances added up: negative while money is owed. */
+    val debtBalance: Long = 0,
+    val hasDebtWallet: Boolean = false,
+) {
+    val netWorth: Long get() = available + savings + debtBalance
+
+    /** What is owed; zero when the debt wallets are paid off or overpaid altogether. */
+    val totalDebt: Long get() = maxOf(0L, -debtBalance)
 
     companion object {
         fun of(wallets: Iterable<WalletStanding>): BalanceSummary {
             var available = 0L
             var savings = 0L
+            var debt = 0L
+            var hasDebt = false
             for (w in wallets) {
                 if (w.isArchived) continue
-                if (w.type == WalletType.SAVINGS) savings += w.balance else available += w.balance
+                when (w.type) {
+                    WalletType.SAVINGS -> savings += w.balance
+                    WalletType.DEBT -> {
+                        debt += w.balance
+                        hasDebt = true
+                    }
+                    WalletType.CASH,
+                    WalletType.BANK,
+                    WalletType.E_WALLET,
+                    WalletType.CREDIT,
+                    WalletType.OTHER,
+                    -> available += w.balance
+                }
             }
-            return BalanceSummary(available, savings)
+            return BalanceSummary(available, savings, debt, hasDebt)
         }
     }
 }

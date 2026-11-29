@@ -151,12 +151,35 @@ initial balance
 - fee of transfers in where the DESTINATION pays the fee
 ```
 
-- **Available** is the total of non-archived wallets that are not savings. **Savings** is the
-  total of non-archived savings wallets. **Net worth** is both.
+- **Available** is the total of non-archived wallets that are neither savings nor debt.
+- **Savings** is the total of non-archived savings wallets.
+- **Total debt** is what the non-archived debt wallets owe together: the negated sum of their
+  balances, or zero if that sum is positive (overpaid).
+- **Net worth** is the total of all non-archived wallets, so debt lowers it.
 - Fees are not expenses and do not use up budgets. Statistics reports them separately.
 - **Safe to spend** is available minus what is left in each active budget (never counting an
   overspent budget as less than zero). It can be negative.
 - A budget is neutral below 80%, amber from 80%, and red from 100%.
+
+### Debt wallets
+
+A wallet of type **Debt** records money you owe, and normally has a negative balance. The app
+shows it as `Owe ₱3,000.00`. When you create one, the initial balance is marked as money owed
+(you can untick that). Changing the type of a saved wallet does not change the sign of its
+balance.
+
+| What happened | Record it as | Effect |
+|---|---|---|
+| You borrowed money | Transfer from the debt wallet to a cash or bank wallet | Debt and available both rise; net worth is unchanged |
+| You paid some back | Transfer into the debt wallet | Debt and available both fall; net worth is unchanged |
+| Interest, a charge, or buying on credit | Expense from the debt wallet | Debt rises, net worth falls, and the category's budget is used |
+
+Transfer fees work as on any transfer, and lower net worth. An expense from a debt wallet does
+not change available but does use its budget, so safe to spend rises if that budget still had
+money left. Income cannot be recorded into a debt wallet.
+
+The older **Credit** type still counts toward available. To treat a card as debt instead,
+change that wallet's type to Debt.
 
 ## Storage
 
@@ -219,6 +242,9 @@ is imported until the file is fixed. Names are limited to 60 characters; notes a
   categories, tags and budgets stay.
 - Missing wallets are created as type *Other* with a zero initial balance; missing categories
   and tags are created. An archived wallet left with a non-zero balance is unarchived.
+- Wallet types are not in the file, so import takes each row as written, whatever the type of
+  the wallet it names. Change a newly created wallet's type afterwards if it is savings or
+  debt.
 
 CSV holds no initial balances, wallet types, budgets or receipts. Exporting and importing
 gives identical balances when the wallets already exist with the same initial balances. To
@@ -252,6 +278,10 @@ are ARGB integers, enums are their names, and absent values are `null`. `localPa
 zip entry name. Thumbnails are rebuilt on restore; preferences are not included. Backups are
 not encrypted.
 
+A wallet's `type` is `CASH`, `BANK`, `E_WALLET`, `CREDIT`, `SAVINGS`, `DEBT` or `OTHER`.
+Backups made before debt wallets existed restore unchanged. A backup that holds a debt wallet
+cannot be restored by a build from before them.
+
 **Restore** replaces all data. The archive is unpacked to a scratch folder and fully checked
 (references, split sums, names, entry names) before anything changes. The database is then
 replaced in one transaction, and existing receipt files are only changed after it commits.
@@ -260,8 +290,11 @@ replaced in one transaction, and existing receipt files are only changed after i
 
 - Wallet names are unique, as are category names within a type, because CSV refers to them by
   name. A category has at most one budget.
-- Spending from a savings wallet asks for confirmation once; editing that expense later does
-  not ask again unless it moves to another savings wallet.
+- Spending from a savings or debt wallet asks for confirmation once; editing that expense
+  later does not ask again unless it moves to another such wallet.
+- Debt wallets are not offered for income. Income recorded in a wallet before it became a debt
+  wallet stays, and can still be edited.
+- A new transaction never starts with a debt wallet already chosen.
 - A wallet can be archived only at a zero balance; the app offers a pre-filled transfer. Edits
   or deletions that would change an archived wallet's balance are blocked.
 - Archived wallets are hidden from pickers and filters; history still shows them, muted.
@@ -275,6 +308,6 @@ All tests run on the JVM (`app/src/test`); no device is needed.
 
 | Folder | Covers |
 |---|---|
-| `domain` | Balances with both fee payers, totals, budget periods and thresholds, safe to spend, split validation, CSV round trip |
-| `data` | Room queries, search and filters, repositories, CSV and backup round trips (Robolectric) |
+| `domain` | Balances with both fee payers, totals including debt, budget periods and thresholds, safe to spend, split validation, CSV round trip |
+| `data` | Room queries, search and filters, repositories, debt wallets, CSV and backup round trips, restoring a backup from before debt wallets (Robolectric) |
 | `ui` | The real app driven through its screens, accessibility names and touch targets, large text (Robolectric, Android 14) |

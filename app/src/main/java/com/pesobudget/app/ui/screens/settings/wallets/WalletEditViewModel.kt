@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.Outcome
+import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.ui.components.WalletForm
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,7 +93,13 @@ class WalletEditViewModel(
                             .any { it.wallet.id != id && !it.wallet.isArchived }
                         mutable.update {
                             it.copy(
-                                blocked = ArchiveBlocked(id, it.form.name, error.balance, others),
+                                blocked = ArchiveBlocked(
+                                    walletId = id,
+                                    name = it.form.name,
+                                    balance = error.balance,
+                                    hasOtherWallet = others,
+                                    isDebt = it.form.type == WalletType.DEBT,
+                                ),
                             )
                         }
                     } else {

@@ -18,10 +18,12 @@ import com.pesobudget.app.data.repository.WalletWithBalance
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.WalletBalance
 import com.pesobudget.app.domain.usecase.LedgerRules
+import com.pesobudget.app.domain.usecase.SpendingWarning
 import com.pesobudget.app.domain.usecase.TransactionValidation
 import com.pesobudget.app.domain.usecase.ValidationError
 import com.pesobudget.app.ui.components.Loader
@@ -37,11 +39,17 @@ data class AddEditFlags(
     val showErrors: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null,
-    val askSavings: Boolean = false,
+    /** The confirmation being asked for before saving. */
+    val confirm: SpendingWarning? = null,
     val done: Boolean = false,
 )
 
-data class BalancePreview(val name: String, val before: Long, val after: Long)
+data class BalancePreview(
+    val name: String,
+    val type: WalletType,
+    val before: Long,
+    val after: Long,
+)
 
 data class AddEditUiState(
     val form: TransactionForm,
@@ -65,9 +73,28 @@ data class AddEditUiState(
 
     val canSave: Boolean = !flags.saving && (splitDifference == null || splitDifference == 0L)
 
-    /** Archived wallets are offered only if this transaction already uses them. */
-    fun walletChoices(selected: Long?): List<WalletWithBalance> =
-        wallets.filter { !it.wallet.isArchived || it.wallet.id == selected }
+    /**
+     * Archived wallets are offered only if this transaction already uses them, and debt
+     * wallets are not offered for income.
+     */
+    fun walletChoices(selected: Long?): List<WalletWithBalance> = wallets.filter {
+        (!it.wallet.isArchived || it.wallet.id == selected) &&
+            (form.type != TransactionType.INCOME || mayReceiveIncome(it))
+    }
+
+    /** [current] switched to [type], dropping a wallet that the new type cannot use. */
+    fun changeType(current: TransactionForm, type: TransactionType): TransactionForm {
+        val changed = current.withType(type)
+        val wallet = wallets.find { it.wallet.id == changed.walletId } ?: return changed
+        return if (type == TransactionType.INCOME && !mayReceiveIncome(wallet)) {
+            changed.copy(walletId = null)
+        } else {
+            changed
+        }
+    }
+
+    private fun mayReceiveIncome(item: WalletWithBalance) =
+        LedgerRules.mayReceiveIncome(item.wallet.id, item.wallet.type, original)
 
     fun categoryChoices(selected: Long?): List<CategoryWithTags> {
         val type =
@@ -89,7 +116,7 @@ data class AddEditUiState(
             val after =
                 if (form.walletId == form.toWalletId) before
                 else WalletBalance.after(id, before, entry)
-            BalancePreview(wallet.wallet.name, before, after)
+            BalancePreview(wallet.wallet.name, wallet.wallet.type, before, after)
         }
     }
 }
@@ -153,7 +180,10 @@ class AddEditViewModel(
         val fallback = if (to != null) {
             null
         } else {
-            wallets.getAll().firstOrNull { !it.wallet.isArchived }?.wallet?.id
+            // A debt wallet is never chosen for the user.
+            wallets.getAll()
+                .firstOrNull { !it.wallet.isArchived && it.wallet.type != WalletType.DEBT }
+                ?.wallet?.id
         }
         return TransactionForm(
             type = type,
@@ -186,19 +216,19 @@ class AddEditViewModel(
         }
         viewModelScope.launch {
             val wallet = wallets.get(draft.walletId ?: return@launch) ?: return@launch
-            val warn = LedgerRules.needsSavingsWarning(
+            val warning = LedgerRules.spendingWarning(
                 draft.type, wallet.wallet.id, wallet.wallet.type, original.value,
             )
-            if (warn) flags.update { it.copy(askSavings = true) } else persist()
+            if (warning != null) flags.update { it.copy(confirm = warning) } else persist()
         }
     }
 
-    fun confirmSavings() {
-        flags.update { it.copy(askSavings = false) }
+    fun confirmSpending() {
+        flags.update { it.copy(confirm = null) }
         viewModelScope.launch { persist() }
     }
 
-    fun cancelSavings() = flags.update { it.copy(askSavings = false) }
+    fun cancelSpending() = flags.update { it.copy(confirm = null) }
 
     private suspend fun persist() {
         val current = form.value ?: return

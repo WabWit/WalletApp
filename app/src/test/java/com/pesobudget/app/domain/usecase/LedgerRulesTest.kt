@@ -8,6 +8,7 @@ import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.LedgerEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,16 +38,43 @@ class LedgerRulesTest {
     }
 
     @Test
-    fun savingsWarningOnlyForNewExpensesFromSavings() {
-        fun warns(original: LedgerEntry?, walletType: WalletType = WalletType.SAVINGS) =
-            LedgerRules.needsSavingsWarning(EXPENSE, 1, walletType, original)
+    fun savingsAndDebtWarnOnceForANewExpense() {
+        val cases = listOf(
+            WalletType.SAVINGS to SpendingWarning.SAVINGS,
+            WalletType.DEBT to SpendingWarning.DEBT,
+        )
+        for ((walletType, warning) in cases) {
+            fun warns(original: LedgerEntry?) =
+                LedgerRules.spendingWarning(EXPENSE, 1, walletType, original)
 
-        assertTrue(warns(null))
-        assertFalse(warns(null, WalletType.BANK))
-        assertFalse(warns(expense))
-        assertTrue(warns(expense.copy(walletId = 2)))
-        assertTrue(warns(expense.copy(type = INCOME)))
-        assertFalse(LedgerRules.needsSavingsWarning(INCOME, 1, WalletType.SAVINGS, null))
-        assertFalse(LedgerRules.needsSavingsWarning(TRANSFER, 1, WalletType.SAVINGS, null))
+            assertEquals(warning, warns(null))
+            // Already confirmed when it was first saved.
+            assertNull(warns(expense))
+            assertEquals(warning, warns(expense.copy(walletId = 2)))
+            assertEquals(warning, warns(expense.copy(type = INCOME)))
+            assertNull(LedgerRules.spendingWarning(INCOME, 1, walletType, null))
+            assertNull(LedgerRules.spendingWarning(TRANSFER, 1, walletType, null))
+        }
+    }
+
+    @Test
+    fun otherWalletsNeverWarn() {
+        for (type in WalletType.entries - WalletType.SAVINGS - WalletType.DEBT) {
+            assertNull(type.name, LedgerRules.spendingWarning(EXPENSE, 1, type, null))
+        }
+    }
+
+    @Test
+    fun newIncomeCannotGoIntoDebtButSavedIncomeStaysEditable() {
+        fun allows(original: LedgerEntry?, type: WalletType = WalletType.DEBT) =
+            LedgerRules.mayReceiveIncome(1, type, original)
+
+        for (type in WalletType.entries - WalletType.DEBT) {
+            assertTrue(type.name, allows(null, type))
+        }
+        assertFalse(allows(null))
+        assertFalse(allows(expense))
+        assertFalse(allows(LedgerEntry(INCOME, 2, amount = 100)))
+        assertTrue(allows(LedgerEntry(INCOME, 1, amount = 100)))
     }
 }

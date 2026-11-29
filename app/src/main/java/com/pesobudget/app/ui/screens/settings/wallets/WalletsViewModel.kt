@@ -8,6 +8,7 @@ import com.pesobudget.app.data.repository.WalletWithBalance
 import com.pesobudget.app.data.repository.summary
 import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.Outcome
+import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.ui.components.Loader
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,7 @@ class WalletsViewModel(
                     walletId = id,
                     name = wallet.wallet.name,
                     balance = error.balance,
+                    isDebt = wallet.wallet.type == WalletType.DEBT,
                     hasOtherWallet = all.any { it.wallet.id != id && !it.wallet.isArchived },
                 )
             }

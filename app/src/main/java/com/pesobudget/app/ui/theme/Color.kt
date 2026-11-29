@@ -76,18 +76,22 @@ data class StatusColors(
     val positive: Color,
     val warning: Color,
     val negative: Color,
+    /** Money owed: a muted red, quieter than [negative]. */
+    val liability: Color,
 )
 
 internal val DarkStatusColors = StatusColors(
     positive = Color(0xFF6FD98C),
     warning = Color(0xFFFFC24B),
     negative = Color(0xFFFF897D),
+    liability = Color(0xFFD9A09C),
 )
 
 internal val LightStatusColors = StatusColors(
     positive = Color(0xFF146C2E),
     warning = Color(0xFF8A5300),
     negative = Color(0xFFBA1A1A),
+    liability = Color(0xFF8E4A46),
 )
 
 val LocalStatusColors = staticCompositionLocalOf { DarkStatusColors }

@@ -43,14 +43,52 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.WalletType
+
+/** An outlined card with a down arrow, for money owed. */
+private val CardWithDownArrow: ImageVector = ImageVector.Builder(
+    name = "CardWithDownArrow",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).path(
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = 2f,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+) {
+    // The card and its stripe.
+    moveTo(5f, 3f)
+    horizontalLineTo(19f)
+    quadTo(21f, 3f, 21f, 5f)
+    verticalLineTo(11f)
+    quadTo(21f, 13f, 19f, 13f)
+    horizontalLineTo(5f)
+    quadTo(3f, 13f, 3f, 11f)
+    verticalLineTo(5f)
+    quadTo(3f, 3f, 5f, 3f)
+    close()
+    moveTo(3f, 7f)
+    horizontalLineTo(21f)
+    // The arrow below it.
+    moveTo(12f, 15.5f)
+    verticalLineTo(21.5f)
+    moveTo(9f, 18.5f)
+    lineTo(12f, 21.5f)
+    lineTo(15f, 18.5f)
+}.build()
 
 /** Icons the user can pick, stored by key so the database never depends on UI classes. */
 object IconCatalog {
@@ -60,6 +98,7 @@ object IconCatalog {
         "bank" to Icons.Outlined.AccountBalance,
         "phone" to Icons.Outlined.PhoneAndroid,
         "card" to Icons.Outlined.CreditCard,
+        "debt" to CardWithDownArrow,
         "savings" to Icons.Outlined.Savings,
         "category" to Icons.Outlined.Category,
         "restaurant" to Icons.Outlined.Restaurant,
@@ -97,6 +136,7 @@ object IconCatalog {
         WalletType.E_WALLET -> "phone"
         WalletType.CREDIT -> "card"
         WalletType.SAVINGS -> "savings"
+        WalletType.DEBT -> "debt"
         WalletType.OTHER -> "wallet"
     }
 }
@@ -107,6 +147,7 @@ fun WalletType.label(): String = when (this) {
     WalletType.E_WALLET -> "E-wallet"
     WalletType.CREDIT -> "Credit"
     WalletType.SAVINGS -> "Savings"
+    WalletType.DEBT -> "Debt"
     WalletType.OTHER -> "Other"
 }
 

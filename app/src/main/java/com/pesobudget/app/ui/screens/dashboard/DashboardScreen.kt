@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.TransactionRow
 import com.pesobudget.app.ui.components.appViewModel
+import com.pesobudget.app.ui.theme.LocalStatusColors
 
 data class DashboardActions(
     val setUp: () -> Unit,
@@ -182,13 +184,22 @@ private fun Balances(data: DashboardUiState) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             Figure("Savings", data.balances.savings, "savings")
+            if (data.balances.hasDebtWallet) {
+                val debt = data.balances.totalDebt
+                Figure(
+                    "Total debt",
+                    debt,
+                    "total_debt",
+                    color = if (debt > 0) LocalStatusColors.current.liability else Color.Unspecified,
+                )
+            }
             Figure("Net worth", data.balances.netWorth, "net_worth")
         }
     }
 }
 
 @Composable
-private fun Figure(label: String, centavos: Long, tag: String) {
+private fun Figure(label: String, centavos: Long, tag: String, color: Color = Color.Unspecified) {
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         Text(
             label,
@@ -198,6 +209,7 @@ private fun Figure(label: String, centavos: Long, tag: String) {
         AmountText(
             centavos,
             style = MaterialTheme.typography.titleLarge,
+            color = color,
             modifier = Modifier.testTag(tag),
         )
     }

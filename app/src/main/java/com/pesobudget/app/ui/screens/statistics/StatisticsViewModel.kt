@@ -9,6 +9,8 @@ import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.data.repository.WalletWithBalance
+import com.pesobudget.app.data.repository.summary
+import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
@@ -54,6 +56,9 @@ data class StatisticsUiState(
     val comparison: List<WalletWithBalance> = wallets.filter {
         !it.wallet.isArchived && (filter.walletId == null || it.wallet.id == filter.walletId)
     }
+
+    /** Today's totals over the compared wallets; the date range does not change them. */
+    val balances: BalanceSummary = comparison.summary()
 }
 
 class StatisticsViewModel(

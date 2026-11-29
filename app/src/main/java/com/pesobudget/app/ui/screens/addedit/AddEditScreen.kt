@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.CategoryType
@@ -44,6 +45,7 @@ import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.usecase.SpendingWarning
 import com.pesobudget.app.domain.usecase.ValidationError
 import com.pesobudget.app.ui.components.CappedFontScale
 import com.pesobudget.app.ui.components.ConfirmDialog
@@ -61,6 +63,7 @@ import com.pesobudget.app.ui.components.TimeButton
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.collectImmediately
 import com.pesobudget.app.ui.components.rememberFormats
+import com.pesobudget.app.ui.components.walletBalanceStyled
 import java.time.Instant
 import java.time.LocalDateTime
 
@@ -126,13 +129,20 @@ fun AddEditScreen(
                     }
                     SaveBar(ui, viewModel::save)
                 }
-                if (ui.flags.askSavings) {
+                ui.flags.confirm?.let { warning ->
                     ConfirmDialog(
-                        title = "Spend from savings?",
-                        message = "This expense takes money out of a savings wallet.",
+                        title = when (warning) {
+                            SpendingWarning.SAVINGS -> "Spend from savings?"
+                            SpendingWarning.DEBT -> "Add to debt?"
+                        },
+                        message = when (warning) {
+                            SpendingWarning.SAVINGS ->
+                                "This expense takes money out of a savings wallet."
+                            SpendingWarning.DEBT -> "This records an increase in debt."
+                        },
                         confirmLabel = "Record expense",
-                        onConfirm = viewModel::confirmSavings,
-                        onDismiss = viewModel::cancelSavings,
+                        onConfirm = viewModel::confirmSpending,
+                        onDismiss = viewModel::cancelSpending,
                     )
                 }
             }
@@ -194,7 +204,7 @@ private fun FormFields(
             TransactionType.entries.forEachIndexed { index, type ->
                 SegmentedButton(
                     selected = form.type == type,
-                    onClick = { viewModel.edit { it.withType(type) } },
+                    onClick = { viewModel.edit { ui.changeType(it, type) } },
                     shape = SegmentedButtonDefaults.itemShape(index, TransactionType.entries.size),
                     icon = {},
                 ) { Text(type.label(), maxLines = 1) }
@@ -219,8 +229,16 @@ private fun FormFields(
         onSelect = { id -> viewModel.edit { it.copy(walletId = id) } },
     )
     val source = ui.wallets.find { it.wallet.id == form.walletId }?.wallet
-    if (form.type == TransactionType.EXPENSE && source?.type == WalletType.SAVINGS) {
-        Text("This is a savings wallet.", color = MaterialTheme.colorScheme.tertiary)
+    if (form.type == TransactionType.EXPENSE) {
+        val note = when (source?.type) {
+            WalletType.SAVINGS -> "This is a savings wallet."
+            WalletType.DEBT -> "This is a debt wallet: spending adds to what you owe."
+            else -> null
+        }
+        note?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+    }
+    if (form.type == TransactionType.INCOME && ui.walletChoices(form.walletId).isEmpty()) {
+        Text("Income can’t go into a debt wallet. Add another kind of wallet to record it.")
     }
     if (transfer) {
         WalletPicker(
@@ -270,11 +288,18 @@ private fun WalletPicker(
     onSelect: (Long) -> Unit,
 ) {
     val choices = ui.walletChoices(selected)
+    val styled = choices.associate { item ->
+        item.wallet.id to buildAnnotatedString {
+            append("${item.wallet.name} · ")
+            append(walletBalanceStyled(item.wallet.type, item.balance))
+        }
+    }
     DropdownField(
         label = label,
         selected = choices.find { it.wallet.id == selected },
         options = choices.filter { it.wallet.id != exclude },
-        optionText = { "${it.wallet.name} · ${Money.format(it.balance)}" },
+        optionText = { styled.getValue(it.wallet.id).text },
+        optionStyled = { styled.getValue(it.wallet.id) },
         onSelect = { onSelect(it.wallet.id) },
         error = error,
         leadingIcon = {
@@ -340,7 +365,15 @@ private fun TransferFields(ui: AddEditUiState, viewModel: AddEditViewModel) {
                 Text("Balances after saving", style = MaterialTheme.typography.titleSmall)
                 for (preview in ui.transferPreview) {
                     Text(preview.name, style = MaterialTheme.typography.labelLarge)
-                    Text("${Money.format(preview.before)} → ${Money.format(preview.after)}")
+                    val before = walletBalanceStyled(preview.type, preview.before)
+                    val after = walletBalanceStyled(preview.type, preview.after)
+                    Text(
+                        buildAnnotatedString {
+                            append(before)
+                            append(" → ")
+                            append(after)
+                        },
+                    )
                 }
             }
         }

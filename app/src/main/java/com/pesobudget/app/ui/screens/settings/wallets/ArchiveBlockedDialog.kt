@@ -14,6 +14,7 @@ data class ArchiveBlocked(
     val name: String,
     val balance: Long,
     val hasOtherWallet: Boolean,
+    val isDebt: Boolean,
 )
 
 @Composable
@@ -23,17 +24,22 @@ fun ArchiveBlockedDialog(
     onDismiss: () -> Unit,
 ) {
     val transfer = WalletBalance.zeroingTransfer(blocked.walletId, blocked.balance) ?: return
+    val owed = blocked.isDebt && blocked.balance < 0
+    val situation = if (owed) {
+        "“${blocked.name}” still owes ${Money.format(-blocked.balance)}."
+    } else {
+        "“${blocked.name}” has a balance of ${Money.format(blocked.balance)}."
+    }
     val advice = when {
         !blocked.hasOtherWallet -> "Create another wallet first, then transfer the balance."
+        owed -> "Pay it off with a transfer from another wallet, then archive."
         blocked.balance > 0 -> "Transfer the remaining money to another wallet, then archive."
         else -> "Transfer money into it from another wallet to clear it, then archive."
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Can’t archive yet") },
-        text = {
-            Text("“${blocked.name}” has a balance of ${Money.format(blocked.balance)}. $advice")
-        },
+        text = { Text("$situation $advice") },
         confirmButton = {
             if (blocked.hasOtherWallet) {
                 TextButton(

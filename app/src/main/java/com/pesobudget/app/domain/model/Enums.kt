@@ -1,6 +1,7 @@
 package com.pesobudget.app.domain.model
 
-enum class WalletType { CASH, BANK, E_WALLET, CREDIT, SAVINGS, OTHER }
+/** Stored by name, in the database and in backups. DEBT is money owed: normally below zero. */
+enum class WalletType { CASH, BANK, E_WALLET, CREDIT, SAVINGS, DEBT, OTHER }
 
 enum class CategoryType { EXPENSE, INCOME }
 

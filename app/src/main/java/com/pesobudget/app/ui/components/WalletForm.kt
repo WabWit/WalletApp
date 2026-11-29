@@ -39,6 +39,25 @@ data class WalletForm(
     val icon: String = IconCatalog.defaultIcon(WalletType.CASH),
 ) : Parcelable {
 
+    /**
+     * The form with another wallet type. The icon follows the type unless the user picked a
+     * different one. A new debt wallet starts as money owed; a saved wallet keeps its sign.
+     */
+    fun withType(newType: WalletType, isNew: Boolean): WalletForm {
+        if (newType == type) return this
+        val followsType = icon == IconCatalog.defaultIcon(type)
+        return copy(
+            type = newType,
+            icon = if (followsType) IconCatalog.defaultIcon(newType) else icon,
+            owes = when {
+                !isNew -> owes
+                newType == WalletType.DEBT -> true
+                type == WalletType.DEBT -> false
+                else -> owes
+            },
+        )
+    }
+
     /** Null when the balance text is not a number. A blank balance means zero. */
     fun toInput(): WalletInput? {
         val amount = if (balance.isBlank()) 0L else Money.parse(balance) ?: return null
@@ -63,6 +82,8 @@ fun WalletFormFields(
     onChange: (WalletForm) -> Unit,
     modifier: Modifier = Modifier,
     balanceEnabled: Boolean = true,
+    /** Whether the wallet has not been saved yet. */
+    isNew: Boolean = true,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -81,15 +102,16 @@ fun WalletFormFields(
             selected = form.type,
             options = WalletType.entries,
             optionText = { it.label() },
-            onSelect = { type ->
-                // Follow the type's icon unless the user picked a different one.
-                val followsType = form.icon == IconCatalog.defaultIcon(form.type)
-                val icon = if (followsType) IconCatalog.defaultIcon(type) else form.icon
-                onChange(form.copy(type = type, icon = icon))
-            },
+            onSelect = { type -> onChange(form.withType(type, isNew)) },
         )
         if (form.type == WalletType.SAVINGS) {
             Text("Savings are left out of your available balance but count toward net worth.")
+        }
+        if (form.type == WalletType.DEBT) {
+            Text(
+                "Money you owe. It is left out of your available balance and lowers your net " +
+                    "worth. Record a repayment as a transfer into this wallet.",
+            )
         }
         MoneyField(
             value = form.balance,
