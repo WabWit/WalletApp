@@ -44,6 +44,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -204,7 +205,7 @@ private fun TransactionList(
     val formats = rememberFormats()
     val listState = rememberLazyListState()
     // A new search or filter starts from the top; returning to the screen keeps the place.
-    var shownFor by rememberSaveable { mutableStateOf(form.toFilter().hashCode()) }
+    var shownFor by rememberSaveable { mutableIntStateOf(form.toFilter().hashCode()) }
     val current = form.toFilter().hashCode()
     LaunchedEffect(current) {
         if (current != shownFor) {

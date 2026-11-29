@@ -60,7 +60,7 @@ object CsvCodec {
 
     fun parse(text: String): CsvParseResult {
         val errors = mutableListOf<CsvError>()
-        val records = tokenize(text.removePrefix("﻿"), errors)
+        val records = tokenize(text.removePrefix("\uFEFF"), errors)
         if (errors.isNotEmpty()) return CsvParseResult(emptyList(), errors)
 
         val header = records.firstOrNull()?.fields?.map { it.trim().lowercase() }
