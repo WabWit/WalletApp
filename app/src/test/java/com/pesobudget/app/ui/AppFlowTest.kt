@@ -4,9 +4,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -29,6 +32,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** The acceptance criteria exercised through the real activity, database and screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -170,6 +177,39 @@ class AppFlowTest {
         compose.awaitAmount("safe_to_spend", "₱650.00")
         compose.onNodeWithTag("dashboard").performScrollToNode(hasText("116%"))
         assertEquals(1, UiData.transactionCount())
+    }
+
+    @Test
+    fun aNewTransactionCanBeBackdatedWithTheDatePicker() {
+        UiData.wallet("Cash", 100_000)
+        UiData.monthlyBudget(UiData.category("Food"), 30_000)
+        UiData.finishOnboarding()
+        compose.awaitAmount("safe_to_spend", "₱700.00")
+
+        openAddScreen()
+        enterAmount("240")
+        compose.choose("Category", "Food")
+        // Far enough back to fall outside the current month.
+        val earlier = LocalDate.now().minusDays(40)
+        compose.onNode(hasContentDescription("Change date")).performScrollTo().performClick()
+        compose.tapDescribed("Switch to text input mode")
+        val dateField = hasSetTextAction() and hasAnyAncestor(isDialog())
+        compose.await(dateField)
+        compose.onNode(dateField)
+            .performTextReplacement(earlier.format(DateTimeFormatter.ofPattern("MMddyyyy")))
+        compose.tap("OK")
+        compose.awaitGone(isDialog())
+        save()
+
+        // The balance moves, but this month's budget and spending do not.
+        compose.awaitAmount("available", "₱760.00")
+        compose.awaitAmount("safe_to_spend", "₱460.00")
+        val saved = Instant.ofEpochMilli(UiData.latest().transaction.dateTime)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+        assertEquals(earlier, saved)
+        compose.tap("Statistics")
+        compose.awaitAmount("expense", "₱0.00")
     }
 
     @Test
