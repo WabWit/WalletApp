@@ -62,8 +62,11 @@ fun ComposeTestRule.tourEveryScreen(check: (screen: String) -> Unit) {
     check("Dashboard, lower")
 
     tap("History")
-    await(button("Siomai", substring = true))
+    await(hasText("Fee ₱15.00", substring = true))
     check("History")
+    // The oldest row; with large text it starts below the fold.
+    onNodeWithTag("history_list").performScrollToNode(hasText("Siomai", substring = true))
+    check("History, lower")
     tapDescribed("Filters", substring = true)
     await(button("Done"))
     check("Filters")
@@ -73,7 +76,7 @@ fun ComposeTestRule.tourEveryScreen(check: (screen: String) -> Unit) {
     await(hasTestTag("amount"))
     check("Edit transaction")
     tapDescribed("Back")
-    await(button("Siomai", substring = true))
+    await(hasTestTag("history_list"))
 
     tap("Statistics")
     await(hasTestTag("statistics"))

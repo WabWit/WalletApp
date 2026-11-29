@@ -55,7 +55,26 @@ private fun ComposeTestRule.cutOffText(screen: String): List<String> {
         val results = mutableListOf<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val layout = results.firstOrNull() ?: return@mapNotNull null
-        if (!layout.hasVisualOverflow) return@mapNotNull null
-        "$screen: \"${layout.layoutInput.text}\" is cut off at ${layout.size}"
+        // Scrolled completely out of view: it is checked when it is brought into view.
+        if (node.boundsInRoot.height <= 0f) return@mapNotNull null
+        val reason = layout.problem(node.boundsInRoot.width, node.size.width)
+            ?: return@mapNotNull null
+        "$screen: \"${layout.layoutInput.text}\" $reason (${layout.size})"
+    }
+}
+
+/**
+ * Why some of the text cannot be seen, if so. `hasVisualOverflow` is not used: it compares
+ * against the width offered rather than the width the text needs, and so flags short text.
+ */
+private fun TextLayoutResult.problem(shownWidth: Float, nodeWidth: Int): String? {
+    val lines = 0 until lineCount
+    return when {
+        multiParagraph.didExceedMaxLines || lines.any(::isLineEllipsized) -> "is truncated"
+        multiParagraph.height > size.height + 1 -> "does not fit its height"
+        lines.any { getLineRight(it) - getLineLeft(it) > size.width + 1 } ->
+            "is wider than its box"
+        shownWidth < nodeWidth - 1 -> "is clipped at the side"
+        else -> null
     }
 }
