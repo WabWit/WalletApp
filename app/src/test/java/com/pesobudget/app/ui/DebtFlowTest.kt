@@ -56,7 +56,7 @@ class DebtFlowTest {
         compose.choose("Type", "Debt")
         compose.await(hasText("Money you owe.", substring = true))
         compose.field("Initial balance").performScrollTo().performTextInput("3000")
-        compose.tap("Save wallet")
+        compose.scrollAndTap("Save wallet")
 
         compose.await(hasText("Owe ₱3,000.00"), unmerged = true)
         compose.awaitText("Total debt")
