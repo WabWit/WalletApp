@@ -17,15 +17,89 @@ sync, or run:
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions
-workflow (`.github/workflows/android.yml`) runs the same tasks on every push and attaches the
-APK to the run as the `debug-apk` artifact.
+APKs are written to `app/build/outputs/apk/debug/app-debug.apk` and, after
+`./gradlew assembleRelease`, `app/build/outputs/apk/release/app-release.apk`. The GitHub Actions
+workflow (`.github/workflows/android.yml`) builds and tests every push and attaches the APKs to
+the run as artifacts. With no setup, builds are signed with a temporary debug key; see
+[Signing](#signing).
 
-> **Back up before installing a newer build from CI.** A debug APK is signed with a key held
-> by the machine that built it, and each CI runner creates its own. Android will not install
-> an APK over one signed with a different key, so you would have to uninstall first, which
-> erases the app's data. Use *Settings > Data > Back up*, then restore afterwards. Builds made
-> on one computer keep one key. No release signing is configured.
+## Signing
+
+Android installs an APK over an installed app, keeping its data, only when both have the same
+`applicationId` and the same signing key. Debug and release builds share one `applicationId`
+(`com.pesobudget.app`) and one key, so either can update the other. R8 and resource shrinking
+are off.
+
+Gradle looks for the key in `keystore.properties` in the project root, or else in the
+`ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD` environment variables. With neither, it uses the debug keystore of the
+machine it runs on. Each CI runner makes a new one, so those APKs **cannot update each other**.
+If only some of the four settings are present, the build stops with an error.
+
+> **If the keystore is lost, every future build is effectively a different app.** It cannot
+> update the one on your phone: you would have to uninstall, which erases the data, and restore
+> a backup. Keep the keystore file and its password in a password manager. Never commit it, and
+> never share it or the password with anyone, including in chats, issues or screenshots.
+
+### 1. Create the keystore, once
+
+On your own computer, in a folder **outside** the project, run:
+
+```sh
+keytool -genkeypair -v -keystore walletapp.jks -alias walletapp -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`keytool` comes with the JDK (Android Studio includes one, in its `jbr/bin` folder). It asks for
+a password and a few details about you. Current JDKs use one password for both the keystore and
+the key. Now save the file and password in your password manager.
+
+### 2. Add it to GitHub
+
+Turn the keystore into text:
+
+| System | Command |
+|---|---|
+| macOS | `base64 -i walletapp.jks -o walletapp.jks.b64` |
+| Linux | `base64 -w 0 walletapp.jks > walletapp.jks.b64` |
+| Windows (PowerShell) | `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\walletapp.jks")) \| Set-Content walletapp.jks.b64` |
+
+In the repository on github.com, open **Settings > Secrets and variables > Actions** and use
+**New repository secret** to add these four:
+
+| Name | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | The whole contents of `walletapp.jks.b64` |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
+| `ANDROID_KEY_ALIAS` | `walletapp` |
+| `ANDROID_KEY_PASSWORD` | The key password (the same as the keystore password, unless you set another) |
+
+Then delete `walletapp.jks.b64`. The next run (or **Actions > Android build > Run workflow**)
+also builds `release-apk`. Secrets are not passed to pull requests from forks, so those runs
+build only a debug APK. Anyone who can push to the repository could write a workflow that uses
+the secrets, so be careful whom you give that access.
+
+### Building with your key on your computer
+
+Create `keystore.properties` in the project root. Git ignores it.
+
+```properties
+storeFile=/full/path/to/walletapp.jks
+storePassword=your keystore password
+keyAlias=walletapp
+keyPassword=your key password
+```
+
+Use forward slashes in the path, also on Windows, and write a backslash in a password as `\\`.
+
+### Check a build's signature
+
+```sh
+apksigner verify --print-certs app-release.apk
+```
+
+`apksigner` is in the Android SDK's `build-tools` folder. The **certificate SHA-256 digest** must
+be the same as in the previous build. Each CI run shows it in the run's summary.
+`keytool -list -v -keystore walletapp.jks -alias walletapp` shows your key's fingerprint.
 
 ## Architecture
 

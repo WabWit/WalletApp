@@ -1,0 +1,46 @@
+{
+  "format": "pesobudget-backup",
+  "version": 1,
+  "createdAt": 1795838400000,
+  "wallets": [
+    {"id": 1, "name": "Cash", "type": "CASH", "initialBalance": 100000, "color": 4284922730, "icon": "cash", "isArchived": false, "sortOrder": 0, "createdAt": 1790000000000},
+    {"id": 2, "name": "BPI", "type": "BANK", "initialBalance": 500000, "color": 4284790262, "icon": "bank", "isArchived": false, "sortOrder": 1, "createdAt": 1790000000001},
+    {"id": 3, "name": "GCash", "type": "E_WALLET", "initialBalance": 25000, "color": 4284790262, "icon": "phone", "isArchived": false, "sortOrder": 2, "createdAt": 1790000000002},
+    {"id": 4, "name": "Visa", "type": "CREDIT", "initialBalance": -150000, "color": 4293227379, "icon": "card", "isArchived": false, "sortOrder": 3, "createdAt": 1790000000003},
+    {"id": 5, "name": "Ipon", "type": "SAVINGS", "initialBalance": 200000, "color": 4284922730, "icon": "savings", "isArchived": false, "sortOrder": 4, "createdAt": 1790000000004},
+    {"id": 6, "name": "Old", "type": "OTHER", "initialBalance": 0, "color": 4287669422, "icon": "wallet", "isArchived": true, "sortOrder": 5, "createdAt": 1790000000005}
+  ],
+  "categories": [
+    {"id": 1, "name": "Food", "type": "EXPENSE", "icon": "restaurant", "color": 4294937189, "isArchived": false, "sortOrder": 0},
+    {"id": 2, "name": "Bills", "type": "EXPENSE", "icon": "utilities", "color": 4294948685, "isArchived": false, "sortOrder": 1},
+    {"id": 3, "name": "Salary", "type": "INCOME", "icon": "work", "color": 4284922730, "isArchived": false, "sortOrder": 2}
+  ],
+  "tags": [
+    {"id": 1, "categoryId": 1, "name": "lunch"}
+  ],
+  "transactions": [
+    {"id": 1, "type": "EXPENSE", "dateTime": 1795827600000, "walletId": 1, "toWalletId": null, "amount": 12345, "feeAmount": 0, "feePayer": "SOURCE", "note": "Team lunch", "createdAt": 1795827600000, "updatedAt": 1795827600000},
+    {"id": 2, "type": "EXPENSE", "dateTime": 1795147500000, "walletId": 4, "toWalletId": null, "amount": 3000, "feeAmount": 0, "feePayer": "SOURCE", "note": null, "createdAt": 1795147500000, "updatedAt": 1795147500000},
+    {"id": 3, "type": "INCOME", "dateTime": 1793493015250, "walletId": 2, "toWalletId": null, "amount": 200000, "feeAmount": 0, "feePayer": "SOURCE", "note": null, "createdAt": 1793493015250, "updatedAt": 1793493015250},
+    {"id": 4, "type": "TRANSFER", "dateTime": 1795000000000, "walletId": 2, "toWalletId": 5, "amount": 20000, "feeAmount": 150, "feePayer": "SOURCE", "note": null, "createdAt": 1795000000000, "updatedAt": 1795000000000},
+    {"id": 5, "type": "TRANSFER", "dateTime": 1795000100000, "walletId": 1, "toWalletId": 3, "amount": 5000, "feeAmount": 25, "feePayer": "DESTINATION", "note": null, "createdAt": 1795000100000, "updatedAt": 1795000100000},
+    {"id": 6, "type": "TRANSFER", "dateTime": 1794000000000, "walletId": 3, "toWalletId": 6, "amount": 1000, "feeAmount": 0, "feePayer": "SOURCE", "note": null, "createdAt": 1794000000000, "updatedAt": 1794000000000},
+    {"id": 7, "type": "TRANSFER", "dateTime": 1794000100000, "walletId": 6, "toWalletId": 1, "amount": 1000, "feeAmount": 0, "feePayer": "SOURCE", "note": null, "createdAt": 1794000100000, "updatedAt": 1794000100000}
+  ],
+  "splits": [
+    {"id": 1, "transactionId": 1, "categoryId": 1, "amount": 12345, "note": null, "sortOrder": 0},
+    {"id": 2, "transactionId": 2, "categoryId": 1, "amount": 1000, "note": "rice", "sortOrder": 0},
+    {"id": 3, "transactionId": 2, "categoryId": 2, "amount": 2000, "note": null, "sortOrder": 1},
+    {"id": 4, "transactionId": 3, "categoryId": 3, "amount": 200000, "note": null, "sortOrder": 0}
+  ],
+  "splitTags": [
+    {"splitId": 1, "tagId": 1},
+    {"splitId": 2, "tagId": 1}
+  ],
+  "attachments": [
+    {"id": 1, "transactionId": 1, "localPath": "receipts/receipt-1.jpg", "mimeType": "image/jpeg", "createdAt": 1795827600000}
+  ],
+  "budgets": [
+    {"id": 1, "categoryId": 1, "amount": 50000, "periodType": "MONTHLY", "periodLengthDays": null, "startDate": "2026-11-01", "isActive": true, "createdAt": 1790000000000}
+  ]
+}

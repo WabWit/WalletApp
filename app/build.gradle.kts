@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -7,6 +8,34 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.parcelize)
+}
+
+// The app's signing key comes from keystore.properties in the project root, or else from the
+// ANDROID_KEY* environment variables. Without either, builds use the debug keystore.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.reader().use { load(it) }
+}
+
+fun signingValue(property: String, variable: String): String? =
+    (keystoreProperties.getProperty(property) ?: providers.environmentVariable(variable).orNull)
+        ?.takeIf { it.isNotEmpty() }
+
+val keystorePath = signingValue("storeFile", "ANDROID_KEYSTORE_PATH")
+val keystorePassword = signingValue("storePassword", "ANDROID_KEYSTORE_PASSWORD")
+val signingKeyAlias = signingValue("keyAlias", "ANDROID_KEY_ALIAS")
+val signingKeyPassword = signingValue("keyPassword", "ANDROID_KEY_PASSWORD")
+val signingSettings =
+    listOf(keystorePath, keystorePassword, signingKeyAlias, signingKeyPassword)
+val hasSigningKey = signingSettings.all { it != null }
+
+// A half-configured key must not silently fall back: that APK could not update the app.
+if (!hasSigningKey && signingSettings.any { it != null }) {
+    throw GradleException(
+        "Signing is only partly configured. Set all of storeFile, storePassword, keyAlias " +
+            "and keyPassword in keystore.properties (or all four ANDROID_KEY* variables), " +
+            "or none of them.",
+    )
 }
 
 android {
@@ -22,9 +51,27 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasSigningKey) {
+            create("app") {
+                storeFile = rootProject.file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
+    // Both build types share the applicationId and the key, so either can update the other.
     buildTypes {
+        val appSigning = signingConfigs.getByName(if (hasSigningKey) "app" else "debug")
+        debug {
+            signingConfig = appSigning
+        }
         release {
+            signingConfig = appSigning
             isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

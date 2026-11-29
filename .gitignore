@@ -6,6 +6,12 @@ local.properties
 *.iml
 .kotlin/
 *.apk
+
+# Signing material. None of it may ever be committed. CI decodes the key outside the
+# checkout, as walletapp-release.jks.
+keystore.properties
 *.jks
 *.keystore
+*.p12
+*.b64
 .DS_Store

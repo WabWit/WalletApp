@@ -22,10 +22,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # Secrets are not given to pull requests from forks; those builds skip the release APK.
+      - name: Prepare release signing
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: .github/scripts/prepare-signing.sh
+
       - name: Build, test and lint
+        env:
+          RELEASE: ${{ steps.signing.outputs.release }}
         run: |
           set -o pipefail
-          ./gradlew assembleDebug testDebugUnitTest lintDebug --stacktrace 2>&1 | tee build.log
+          tasks="assembleDebug testDebugUnitTest lintDebug"
+          if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
+          ./gradlew $tasks --stacktrace 2>&1 | tee build.log
+
+      - name: Remove signing files
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"
 
       # Annotations are readable through the API, even where full logs are not.
       - name: Surface errors
@@ -38,21 +56,17 @@ jobs:
         if: always()
         run: cat app/build/reports/lint-results-debug.txt 2>/dev/null || echo "No lint report."
 
-      - name: Check that the APK requests no network or notification permission
-        run: |
-          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          permissions="$("$tools/aapt2" dump permissions app/build/outputs/apk/debug/app-debug.apk)"
-          echo "$permissions"
-          if echo "$permissions" | grep -E 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE|POST_NOTIFICATIONS)'; then
-            echo "::error::A forbidden permission is present in the APK"
-            exit 1
-          fi
+      - name: Verify APK signatures and permissions
+        env:
+          RELEASE: ${{ steps.signing.outputs.release }}
+        run: .github/scripts/verify-apks.sh
 
-      # The README warns that this differs between runs, which blocks updating in place.
-      - name: Show the signing certificate
-        run: |
-          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          "$tools/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v6
+        if: steps.signing.outputs.release == 'true'
+        with:
+          name: release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
         with:
