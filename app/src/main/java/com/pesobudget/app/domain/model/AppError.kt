@@ -21,6 +21,15 @@ sealed interface AppError {
             get() = "Only an empty wallet can be archived. Balance: ${Money.format(balance)}."
     }
 
+    data class EarmarkTooHigh(val ceiling: Long) : AppError {
+        override val message: String
+            get() = "You can earmark at most ${Money.format(ceiling)} of this wallet."
+    }
+
+    data object WalletHasBuckets : AppError {
+        override val message: String get() = "Clear this wallet's savings buckets first."
+    }
+
     data class DuplicateBudget(val existingId: Long) : AppError {
         override val message: String get() = "This category already has a budget."
     }

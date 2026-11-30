@@ -82,11 +82,10 @@ class BackupCompatibilityTest {
             zip.readBytes().toString(Charsets.UTF_8)
         }
 
-        // Only the time of writing differs.
-        assertEquals(
-            plain(JSONObject(document)) - "createdAt",
-            plain(JSONObject(written)) - "createdAt",
-        )
+        // Only the time of writing differs, plus what version 2 added.
+        val upgraded = plain(JSONObject(document)) +
+            mapOf("version" to 2L, "savingsBuckets" to emptyList<Any>())
+        assertEquals(upgraded - "createdAt", plain(JSONObject(written)) - "createdAt")
     }
 
     private fun plain(json: JSONObject): Map<String, Any?> =

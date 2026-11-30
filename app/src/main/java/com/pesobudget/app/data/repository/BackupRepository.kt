@@ -182,6 +182,7 @@ class BackupRepository(
             splitTags = dao.splitTags(),
             attachments = dao.attachments(),
             budgets = dao.budgets(),
+            savingsBuckets = dao.savingsBuckets(),
         )
     }
 
@@ -199,6 +200,7 @@ class BackupRepository(
         dao.insertSplitTags(data.splitTags)
         dao.insertAttachments(data.attachments)
         dao.insertBudgets(data.budgets)
+        dao.insertSavingsBuckets(data.savingsBuckets)
     }
 
     private fun summary(data: BackupData, createdAt: Long, receipts: Int, missing: Int) =

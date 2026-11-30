@@ -6,6 +6,7 @@ import androidx.room.Query
 import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.CategoryEntity
+import com.pesobudget.app.data.entity.SavingsBucketEntity
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -39,6 +40,9 @@ interface BackupDao {
     @Query("SELECT * FROM budgets ORDER BY id")
     suspend fun budgets(): List<BudgetEntity>
 
+    @Query("SELECT * FROM savings_buckets ORDER BY id")
+    suspend fun savingsBuckets(): List<SavingsBucketEntity>
+
     @Insert
     suspend fun insertWallets(rows: List<WalletEntity>)
 
@@ -63,7 +67,11 @@ interface BackupDao {
     @Insert
     suspend fun insertBudgets(rows: List<BudgetEntity>)
 
-    // Delete order matters: transactions and splits restrict their parents.
+    @Insert
+    suspend fun insertSavingsBuckets(rows: List<SavingsBucketEntity>)
+
+    // Delete order matters: transactions and splits restrict their parents. Savings buckets
+    // go with their wallets.
     @Query("DELETE FROM transactions")
     suspend fun deleteTransactions()
 

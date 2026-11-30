@@ -36,7 +36,7 @@ class BackupRepositoryTest {
         val dao = from.db.backupDao()
         return BackupData(
             dao.wallets(), dao.categories(), dao.tags(), dao.transactions(), dao.splits(),
-            dao.splitTags(), dao.attachments(), dao.budgets(),
+            dao.splitTags(), dao.attachments(), dao.budgets(), dao.savingsBuckets(),
         )
     }
 
@@ -131,7 +131,8 @@ class BackupRepositoryTest {
             zip("backup.json" to valid, "receipts/../../evil.jpg" to "x"),
             zip("backup.json" to BackupFormat.encode(badSplits, 0)),
             zip("backup.json" to BackupFormat.encode(escapingReceipt, 0)),
-            zip("backup.json" to valid.replace("\"version\":1", "\"version\":99")),
+            zip("backup.json" to valid.replaceVersion(0)),
+            zip("backup.json" to valid.replaceVersion(BackupFormat.VERSION + 1)),
         )
         files.forEachIndexed { index, bytes ->
             assertTrue("file $index was accepted", prepare(bytes) is Outcome.Failure)
@@ -140,9 +141,17 @@ class BackupRepositoryTest {
         assertEquals(emptyList<File>(), stagingLeftovers())
     }
 
+    private fun String.replaceVersion(version: Int): String {
+        val current = "\"version\":${BackupFormat.VERSION}"
+        assertTrue(current in this)
+        return replace(current, "\"version\":$version")
+    }
+
     @Test
     fun theDocumentRoundTripsEveryField() = runBlocking {
         repo.populate()
+        val cash = repo.wallets.getAll().first { it.wallet.name == "Cash" }.wallet.id
+        repo.buckets.create(cash, "Rainy day", 1_000).value()
         val original = snapshot()
         val (decoded, createdAt) = BackupFormat.decode(BackupFormat.encode(original, 42))
         assertEquals(original, decoded)

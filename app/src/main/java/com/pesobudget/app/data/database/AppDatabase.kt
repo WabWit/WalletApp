@@ -9,6 +9,7 @@ import com.pesobudget.app.data.dao.AttachmentDao
 import com.pesobudget.app.data.dao.BackupDao
 import com.pesobudget.app.data.dao.BudgetDao
 import com.pesobudget.app.data.dao.CategoryDao
+import com.pesobudget.app.data.dao.SavingsBucketDao
 import com.pesobudget.app.data.dao.StatsDao
 import com.pesobudget.app.data.dao.TagDao
 import com.pesobudget.app.data.dao.TransactionDao
@@ -16,6 +17,7 @@ import com.pesobudget.app.data.dao.WalletDao
 import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.CategoryEntity
+import com.pesobudget.app.data.entity.SavingsBucketEntity
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -33,8 +35,9 @@ import com.pesobudget.app.data.entity.WalletEntity
         SplitTagCrossRef::class,
         AttachmentEntity::class,
         BudgetEntity::class,
+        SavingsBucketEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -47,11 +50,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
     abstract fun statsDao(): StatsDao
     abstract fun backupDao(): BackupDao
+    abstract fun savingsBucketDao(): SavingsBucketDao
 
     companion object {
-        private const val NAME = "pesobudget.db"
+        const val NAME = "pesobudget.db"
 
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME).build()
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

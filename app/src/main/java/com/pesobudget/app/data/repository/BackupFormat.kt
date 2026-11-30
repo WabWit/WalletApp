@@ -3,6 +3,7 @@ package com.pesobudget.app.data.repository
 import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.CategoryEntity
+import com.pesobudget.app.data.entity.SavingsBucketEntity
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -14,7 +15,9 @@ import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
+import com.pesobudget.app.domain.money.Earmark
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.usecase.BucketRules
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -31,6 +34,7 @@ data class BackupData(
     val splitTags: List<SplitTagCrossRef>,
     val attachments: List<AttachmentEntity>,
     val budgets: List<BudgetEntity>,
+    val savingsBuckets: List<SavingsBucketEntity> = emptyList(),
 )
 
 class BackupException(message: String) : Exception(message)
@@ -38,7 +42,12 @@ class BackupException(message: String) : Exception(message)
 /** The `backup.json` document inside a backup archive. */
 object BackupFormat {
     const val FORMAT = "pesobudget-backup"
-    const val VERSION = 1
+    /** Written by this app. Version 2 added `savingsBuckets`. */
+    const val VERSION = 2
+
+    /** The oldest version that can still be restored. */
+    private const val OLDEST_VERSION = 1
+    private const val BUCKETS_SINCE = 2
     const val JSON_ENTRY = "backup.json"
 
     /** Receipt files sit directly in `receipts/`; nothing else is accepted. */
@@ -97,6 +106,12 @@ object BackupFormat {
                 "createdAt" to it.createdAt,
             )
         })
+        .put("savingsBuckets", array(data.savingsBuckets) {
+            row(
+                "id" to it.id, "walletId" to it.walletId, "name" to it.name,
+                "amount" to it.amount, "createdAt" to it.createdAt, "updatedAt" to it.updatedAt,
+            )
+        })
         .toString()
 
     /** Parses and fully validates a document. Returns the data and when it was written. */
@@ -106,7 +121,8 @@ object BackupFormat {
             if (root.optString("format") != FORMAT) {
                 throw BackupException("This is not a PesoBudget backup.")
             }
-            if (root.long("version") != VERSION.toLong()) {
+            val version = root.long("version")
+            if (version !in OLDEST_VERSION.toLong()..VERSION.toLong()) {
                 throw BackupException("This backup was made by a different version of the app.")
             }
             val data = BackupData(
@@ -190,6 +206,20 @@ object BackupFormat {
                         createdAt = it.long("createdAt"),
                     )
                 },
+                savingsBuckets = if (version < BUCKETS_SINCE) {
+                    emptyList()
+                } else {
+                    root.rows("savingsBuckets") {
+                        SavingsBucketEntity(
+                            id = it.long("id"),
+                            walletId = it.long("walletId"),
+                            name = it.string("name"),
+                            amount = it.long("amount"),
+                            createdAt = it.long("createdAt"),
+                            updatedAt = it.long("updatedAt"),
+                        )
+                    }
+                },
             )
             validate(data)
             return data to root.long("createdAt")
@@ -219,11 +249,13 @@ object BackupFormat {
         ids(data.splits.map { it.id }, "split")
         ids(data.attachments.map { it.id }, "attachment")
         ids(data.budgets.map { it.id }, "budget")
+        ids(data.savingsBuckets.map { it.id }, "savings bucket")
         unique(data.wallets, "wallet names") { nameKey(it.name) }
         unique(data.categories, "category names") { it.type to nameKey(it.name) }
         unique(data.tags, "tag names") { it.categoryId to nameKey(it.name) }
         unique(data.splitTags, "split tags") { it }
         unique(data.budgets, "budgets for one category") { it.categoryId }
+        unique(data.savingsBuckets, "savings bucket names") { it.walletId to nameKey(it.name) }
 
         val wallets = data.wallets.map { it.id }.toSet()
         val categories = data.categories.associateBy { it.id }
@@ -287,6 +319,16 @@ object BackupFormat {
                         (it.periodLengthDays ?: 0) in 1..BudgetRepository.MAX_DAYS)
             },
             "an invalid budget",
+        )
+        // The total is not compared with the balance: spending may have gone below it since.
+        val walletTypes = data.wallets.associate { it.id to it.type }
+        check(
+            data.savingsBuckets.all { bucket ->
+                val type = walletTypes[bucket.walletId]
+                type != null && Earmark.mayHold(type) && bucket.amount in money &&
+                    BucketRules.nameError(BucketRules.normalize(bucket.name)) == null
+            },
+            "an invalid savings bucket",
         )
     }
 
