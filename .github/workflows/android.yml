@@ -41,6 +41,16 @@ jobs:
           if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
           ./gradlew $tasks --stacktrace 2>&1 | tee build.log
 
+      # Room writes the schema during the build. It is encoded so that it survives log masking.
+      - name: Show database schema files that are not committed
+        run: |
+          if [ -n "$(git status --porcelain -- app/schemas)" ]; then
+            git status --porcelain -- app/schemas
+            echo "SCHEMA-BEGIN"
+            tar -czf - app/schemas | base64 -w 120
+            echo "SCHEMA-END"
+          fi
+
       - name: Remove signing files
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"
