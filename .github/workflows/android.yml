@@ -44,6 +44,8 @@ jobs:
       # Room writes the schema during the build. It is encoded so that it survives log masking.
       - name: Show database schema files that are not committed
         run: |
+          # A cached compile writes no schema, so run it again.
+          ./gradlew :app:kspDebugKotlin --rerun --no-build-cache --quiet
           if [ -n "$(git status --porcelain -- app/schemas)" ]; then
             git status --porcelain -- app/schemas
             echo "SCHEMA-BEGIN"
