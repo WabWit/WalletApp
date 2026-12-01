@@ -1,5 +1,6 @@
 package com.pesobudget.app.data
 
+import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
@@ -18,10 +19,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
-/** Updating the app over an older database keeps everything in it. */
+/**
+ * Updating the app over an older database keeps everything in it.
+ *
+ * The app itself is not started: it opens the database in the background as it starts, which
+ * can create a current one before the old one is in place.
+ */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class MigrationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -38,6 +46,7 @@ class MigrationTest {
         ).getJSONObject("database")
         val file = context.getDatabasePath(AppDatabase.NAME)
         file.parentFile!!.mkdirs()
+        assertFalse("A database is already there", file.exists())
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             for (entity in schema.getJSONArray("entities").objects()) {
                 val table = entity.getString("tableName")
