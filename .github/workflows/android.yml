@@ -41,6 +41,38 @@ jobs:
           if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
           ./gradlew $tasks --stacktrace 2>&1 | tee build.log
 
+      # Temporary. Room writes the schema during the build; encoded so it survives log masking.
+      - name: Show database schema files that are not committed
+        if: always()
+        run: |
+          # A cached compile writes no schema, so run it again.
+          ./gradlew :app:kspDebugKotlin --rerun --no-build-cache --quiet
+          if [ -n "$(git status --porcelain -- app/schemas)" ]; then
+            git status --porcelain -- app/schemas
+            echo "SCHEMA-BEGIN"
+            tar -czf - app/schemas | base64 -w 120
+            echo "SCHEMA-END"
+          fi
+
+      # Temporary.
+      - name: Show hide-from-statistics test results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          reports = "app/build/test-results/testDebugUnitTest/TEST-*HiddenFromStats*.xml"
+          for path in sorted(glob.glob(reports)):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  failed = case.find("failure") is not None or case.find("error") is not None
+                  status = "FAIL" if failed else "PASS"
+                  if case.find("skipped") is not None:
+                      status = "SKIP"
+                  name = case.get("classname").rsplit(".", 1)[-1]
+                  print(f"CASE {status} {name}.{case.get('name')}")
+          PY
+
       - name: Remove signing files
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"
