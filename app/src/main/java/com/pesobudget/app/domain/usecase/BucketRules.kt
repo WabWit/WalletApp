@@ -1,11 +1,8 @@
 package com.pesobudget.app.domain.usecase
 
-/** Rules for savings bucket names, shared by the editor, the repository and restore. */
+/** Rules for savings bucket names, shared by the repository and restore. */
 object BucketRules {
     const val MAX_NAME_LENGTH = 40
-
-    /** Suggested for the first bucket during onboarding. */
-    const val DEFAULT_NAME = "Savings"
 
     fun normalize(name: String): String = name.replace('\n', ' ').replace('\r', ' ').trim()
 
@@ -17,7 +14,10 @@ object BucketRules {
         else -> null
     }
 
+    /** Equal keys are the same name: capitals are ignored, in any alphabet. */
+    fun nameKey(name: String): String =
+        String(CharArray(name.length) { name[it].uppercaseChar().lowercaseChar() })
+
     /** Names are unique within a wallet regardless of capitals. */
-    fun sameName(first: String, second: String): Boolean =
-        first.equals(second, ignoreCase = true)
+    fun sameName(first: String, second: String): Boolean = nameKey(first) == nameKey(second)
 }

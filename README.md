@@ -142,7 +142,7 @@ domain  plain Kotlin with no Android imports: money, periods, rules, CSV
 |---|---|
 | (root) | `PesoBudgetApp`, `MainActivity`, `AppContainer` |
 | `domain.model` | Enums, drafts, filters, errors, CSV models |
-| `domain.money` | `Money` (formatting and parsing), `WalletBalance` |
+| `domain.money` | `Money` (formatting and parsing), `WalletBalance`, `Earmark` (savings buckets) |
 | `domain.period` | Budget periods and statistics date ranges |
 | `domain.usecase` | Budget maths, ledger rules, validation, names, statistics maths |
 | `domain.csv` | `CsvCodec`, `CsvImportPlanner` |
@@ -168,8 +168,9 @@ initial balance
 - fee of transfers in where the DESTINATION pays the fee
 ```
 
-- **Available** is the total of non-archived wallets that are neither savings nor debt.
-- **Savings** is the total of non-archived savings wallets.
+- **Available** is the total of non-archived wallets that are neither savings nor debt, less
+  what their [savings buckets](#savings-buckets) hold.
+- **Savings** is the total of non-archived savings wallets, plus what savings buckets hold.
 - **Total debt** is what the non-archived debt wallets owe together: the negated sum of their
   balances, or zero if that sum is positive (overpaid).
 - **Net worth** is the total of all non-archived wallets, so debt lowers it.
@@ -177,6 +178,32 @@ initial balance
 - **Safe to spend** is available minus what is left in each active budget (never counting an
   overspent budget as less than zero). It can be negative.
 - A budget is neutral below 80%, amber from 80%, and red from 100%.
+
+### Savings buckets
+
+A savings bucket is a named reservation of part of one wallet. It moves no money, has no
+transaction and never appears in history. A savings *wallet* is different: a separate real
+account. **No screen creates buckets yet**; the data, rules and totals are in place.
+
+For a non-archived wallet with a derived balance `raw` and buckets adding up to `earmarked`:
+
+| Figure | Value |
+|---|---|
+| Counted as saved | `min(earmarked, max(0, raw))` |
+| Counted as available | `raw` minus the saved part |
+| Overspent savings (for warnings) | `max(0, earmarked - max(0, raw))` |
+
+Savings and debt wallets cannot have buckets. Net worth and total debt ignore buckets.
+
+- A name is trimmed, 1 to 40 characters, and unique within its wallet ignoring case. The
+  amount is above zero.
+- Creating or editing a bucket is refused if the wallet's buckets would then add up to more
+  than `max(0, raw)`.
+- Spending may later take the balance below the buckets. Stored amounts never change: less
+  counts as saved, and topping up brings it back. While the total is above the balance, an
+  edit is accepted only if it brings the total back within it. Deleting is always possible.
+- Deleting a bucket only releases the reservation.
+- A wallet with buckets cannot be archived or changed to a savings or debt wallet.
 
 ### Debt wallets
 
@@ -201,13 +228,16 @@ change that wallet's type to Debt.
 ## Storage
 
 - **Room** (`pesobudget.db`): `wallets`, `categories`, `tags`, `transactions`,
-  `transaction_splits`, `split_tag_cross_ref`, `attachments`, `budgets`.
+  `transaction_splits`, `split_tag_cross_ref`, `attachments`, `budgets`, `savings_buckets`.
 - **DataStore**: theme choice and whether onboarding is finished.
 - **Receipts**: private files under `files/receipts/`, with thumbnails in `receipts/thumbs/`.
 
-The database is at version 1. A build writes its schema to `app/schemas/`; commit that file
-before changing the schema, then raise the version and add a migration. There is no
-destructive fallback.
+The database is at version 2. Version 1 databases are upgraded in place by `MIGRATION_1_2`,
+which only adds the `savings_buckets` table. An older build cannot open an upgraded database,
+so back up before installing a newer build if you may want to go back.
+
+A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
+the version and add a migration. There is no destructive fallback.
 
 ## CSV format
 
@@ -276,7 +306,7 @@ backup.json
 receipts/<file name>      one entry per receipt image
 ```
 
-`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`1`), `createdAt`, and one
+`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`2`), `createdAt`, and one
 array per table:
 
 | Array | Fields |
@@ -289,6 +319,7 @@ array per table:
 | `splitTags` | `splitId`, `tagId` |
 | `attachments` | `id`, `transactionId`, `localPath`, `mimeType`, `createdAt` |
 | `budgets` | `id`, `categoryId`, `amount`, `periodType`, `periodLengthDays`, `startDate`, `isActive`, `createdAt` |
+| `savingsBuckets` | `id`, `walletId`, `name`, `amount`, `createdAt`, `updatedAt` |
 
 Money is in centavos, timestamps are epoch milliseconds, `startDate` is `yyyy-MM-dd`, colours
 are ARGB integers, enums are their names, and absent values are `null`. `localPath` equals the
@@ -296,8 +327,8 @@ zip entry name. Thumbnails are rebuilt on restore; preferences are not included.
 not encrypted.
 
 A wallet's `type` is `CASH`, `BANK`, `E_WALLET`, `CREDIT`, `SAVINGS`, `DEBT` or `OTHER`.
-Backups made before debt wallets existed restore unchanged. A backup that holds a debt wallet
-cannot be restored by a build from before them.
+Version 1 backups, made before savings buckets existed, restore with no buckets and the same
+balances. Builds from before savings buckets cannot restore a version 2 backup.
 
 **Restore** replaces all data. The archive is unpacked to a scratch folder and fully checked
 (references, split sums, names, entry names) before anything changes. The database is then
@@ -307,13 +338,15 @@ replaced in one transaction, and existing receipt files are only changed after i
 
 - Wallet names are unique, as are category names within a type, because CSV refers to them by
   name. A category has at most one budget.
+- CSV does not carry savings buckets; backups do.
 - Spending from a savings or debt wallet asks for confirmation once; editing that expense
   later does not ask again unless it moves to another such wallet.
 - Debt wallets are not offered for income. Income recorded in a wallet before it became a debt
   wallet stays, and can still be edited.
 - A new transaction never starts with a debt wallet already chosen.
-- A wallet can be archived only at a zero balance; the app offers a pre-filled transfer. Edits
-  or deletions that would change an archived wallet's balance are blocked.
+- A wallet can be archived only at a zero balance and with no savings buckets; for a balance,
+  the app offers a pre-filled transfer. Edits or deletions that would change an archived
+  wallet's balance are blocked.
 - Archived wallets are hidden from pickers and filters; history still shows them, muted.
 - A day's total in history is income minus expense for the transactions shown. Transfers and
   fees are left out.
@@ -326,5 +359,5 @@ All tests run on the JVM (`app/src/test`); no device is needed.
 | Folder | Covers |
 |---|---|
 | `domain` | Balances with both fee payers, totals including debt, budget periods and thresholds, safe to spend, split validation, CSV round trip |
-| `data` | Room queries, search and filters, repositories, debt wallets, CSV and backup round trips, restoring a backup from before debt wallets (Robolectric) |
+| `data` | Room queries, search and filters, repositories, debt wallets, savings buckets, the upgrade from database version 1, CSV and backup round trips, restoring a version 1 backup (Robolectric) |
 | `ui` | The real app driven through its screens, accessibility names and touch targets, large text (Robolectric, Android 14) |

@@ -255,7 +255,9 @@ object BackupFormat {
         unique(data.tags, "tag names") { it.categoryId to nameKey(it.name) }
         unique(data.splitTags, "split tags") { it }
         unique(data.budgets, "budgets for one category") { it.categoryId }
-        unique(data.savingsBuckets, "savings bucket names") { it.walletId to nameKey(it.name) }
+        unique(data.savingsBuckets, "savings bucket names") {
+            it.walletId to BucketRules.nameKey(it.name)
+        }
 
         val wallets = data.wallets.map { it.id }.toSet()
         val categories = data.categories.associateBy { it.id }
@@ -326,7 +328,8 @@ object BackupFormat {
             data.savingsBuckets.all { bucket ->
                 val type = walletTypes[bucket.walletId]
                 type != null && Earmark.mayHold(type) && bucket.amount in money &&
-                    BucketRules.nameError(BucketRules.normalize(bucket.name)) == null
+                    bucket.name == BucketRules.normalize(bucket.name) &&
+                    BucketRules.nameError(bucket.name) == null
             },
             "an invalid savings bucket",
         )

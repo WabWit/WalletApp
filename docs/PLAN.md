@@ -80,6 +80,10 @@ Index: `transactionId`.
 `id` PK, `categoryId` FK → categories.id **CASCADE**, `amount` (> 0), `periodType`, `periodLengthDays?` (CUSTOM only), `startDate` (epoch day), `isActive`, `createdAt`.
 Indices: **unique** (`categoryId`).
 
+### savings_buckets (database version 2)
+`id` PK, `walletId` FK → wallets.id **CASCADE**, `name` (NOCASE), `amount` (> 0), `createdAt`, `updatedAt`.
+Indices: `walletId`; unique (`walletId`, `name`).
+
 Rules enforced in repositories (Room cannot express them): budgets only on EXPENSE categories; a split's tags belong to its category; splits sum to the transaction amount; writes to a transaction, its splits, tags and attachments happen in one database transaction.
 
 ## 4. Design decisions where the spec is silent
@@ -110,3 +114,10 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 - [x] 12. Empty states, accessibility, edge-to-edge polish
 
 Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit. Lint runs as well from milestone 12.
+
+## 6. Savings buckets
+
+Rules and figures are described in [the README](../README.md#savings-buckets).
+
+- [x] A. Data model, balance maths and backup version 2
+- [ ] B. Screens and interactions (not started)

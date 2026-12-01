@@ -171,10 +171,18 @@ class BucketsTest {
         assertEquals(1_500_000, row.overdrawn)
         assertTotals(-100_000, 0, -100_000, summary())
 
-        // The ceiling applies to every change of amount, but a new name changes no total.
-        repo.buckets.update(first, "Rainy day", 1_000_000).value()
-        assertTrue(repo.buckets.update(first, "Rainy day", 900_000) is Outcome.Failure)
-        assertEquals(listOf("Rainy day" to 1_000_000L, "Travel" to 500_000L), amounts(id))
+        // While the total is above the ceiling every edit is refused, a rename included.
+        for ((name, amount) in listOf("Rainy day" to 1_000_000L, "Emergency" to 900_000L)) {
+            assertEquals(
+                AppError.EarmarkTooHigh(0),
+                repo.buckets.update(first, name, amount).error(),
+            )
+        }
+        assertEquals(stored, repo.buckets.getForWallet(id))
+
+        // Deleting stays possible.
+        repo.buckets.delete(first)
+        assertEquals(500_000, wallet(id).overdrawn)
     }
 
     @Test
@@ -330,6 +338,46 @@ class BucketsTest {
     }
 
     @Test
+    fun noSyntheticTransactionsCreatedByAnyBucketOperation() = runBlocking {
+        // Real history first, so that an added, changed or removed row would show.
+        val id = bank()
+        val cash = repo.wallet("Cash", 100_000)
+        spend(id, 5_000)
+        repo.save(repo.transfer(id, cash, 20_000, fee = 150))
+        val history = historyRows()
+        val balances = repo.balancesByName()
+        suspend fun assertUntouched(after: String) {
+            assertEquals(after, history, historyRows())
+            assertEquals(after, balances, repo.balancesByName())
+        }
+
+        val first = bucket(id, "Emergency", 1_000_000)
+        assertUntouched("creating a bucket")
+        val second = bucket(id, "Travel", 500_000)
+        assertUntouched("creating a second bucket")
+        repo.buckets.update(first, "Emergency", 1_200_000).value()
+        assertUntouched("raising an amount")
+        repo.buckets.update(first, "Rainy day", 300_000).value()
+        assertUntouched("lowering an amount and renaming")
+
+        assertTrue(repo.buckets.create(id, "Too much", 2_000_000) is Outcome.Failure)
+        assertTrue(repo.buckets.update(second, "Travel", 2_000_000) is Outcome.Failure)
+        assertTrue(repo.buckets.create(id, "travel", 1) is Outcome.Failure)
+        assertUntouched("refused changes")
+        assertTrue(repo.wallets.archive(id) is Outcome.Failure)
+        assertUntouched("a refused archive")
+
+        repo.buckets.delete(second)
+        assertUntouched("deleting a bucket")
+        val bytes = ByteArrayOutputStream().also { repo.backups.write(it) }.toByteArray()
+        repo.backups.restore(repo.backups.prepare(ByteArrayInputStream(bytes)).value()).value()
+        assertUntouched("backing up and restoring")
+        repo.buckets.delete(first)
+        assertUntouched("deleting the last bucket")
+        assertEquals(emptyList<SavingsBucketEntity>(), repo.buckets.getForWallet(id))
+    }
+
+    @Test
     fun aNewBackupRoundTripsBucketsExactlyEvenWhenOverspent() = runBlocking {
         val id = bank()
         bucket(id, "Emergency", 1_000_000)
@@ -356,6 +404,8 @@ class BucketsTest {
             listOf(one.copy(amount = -5)),
             listOf(one.copy(name = "  ")),
             listOf(one.copy(name = "x".repeat(41))),
+            listOf(one.copy(name = " Emergency ")),
+            listOf(one.copy(name = "Piña"), one.copy(id = one.id + 1, name = "PIÑA")),
             listOf(one.copy(walletId = 999)),
             listOf(one.copy(id = 0)),
             listOf(one, one.copy(id = one.id + 1, name = "EMERGENCY")),
@@ -368,6 +418,12 @@ class BucketsTest {
         val missing = JSONObject(BackupFormat.encode(data, 0)).apply { remove("savingsBuckets") }
         assertTrue(prepare(missing.toString()) is Outcome.Failure)
         assertEquals(data, snapshot())
+    }
+
+    /** Every row that transaction history is made of. */
+    private suspend fun historyRows(): List<List<Any>> {
+        val dao = repo.db.backupDao()
+        return listOf(dao.transactions(), dao.splits(), dao.splitTags(), dao.attachments())
     }
 
     private suspend fun snapshot(): BackupData {

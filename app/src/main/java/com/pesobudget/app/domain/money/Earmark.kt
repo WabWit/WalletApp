@@ -34,8 +34,4 @@ object Earmark {
     /** How much of the wallet's earmarked money has been spent. */
     fun overdrawn(type: WalletType, balance: Long, earmarked: Long): Long =
         if (mayHold(type)) maxOf(0L, earmarked - ceiling(balance)) else 0
-
-    /** Saved money that taking the balance from [before] to [after] would spend. */
-    fun spent(type: WalletType, before: Long, after: Long, earmarked: Long): Long =
-        maxOf(0L, capped(type, before, earmarked) - capped(type, after, earmarked))
 }

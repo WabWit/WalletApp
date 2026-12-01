@@ -61,9 +61,10 @@ class SavingsBucketRepository(private val db: AppDatabase, private val time: Tim
         others.find { BucketRules.sameName(it.name, name) }?.let {
             return invalid("This wallet already has a bucket named “${it.name}”.")
         }
-        // A rename leaves the earmarked total alone, so it is allowed after overspending.
+        // Checked on every save, so an overspent wallet's buckets cannot be edited unless the
+        // result fits the balance again. Deleting one is always possible.
         val ceiling = Earmark.ceiling(row.derivedBalance())
-        if (amount != existing?.amount && amount > ceiling - others.sumOf { it.amount }) {
+        if (amount > ceiling - others.sumOf { it.amount }) {
             return Outcome.Failure(AppError.EarmarkTooHigh(ceiling))
         }
 
