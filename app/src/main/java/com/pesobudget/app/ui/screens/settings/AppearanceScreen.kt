@@ -6,13 +6,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,8 +34,16 @@ class AppearanceViewModel(private val preferences: PreferencesRepository) : View
     val theme = preferences.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Null until read, so the switch cannot be flipped from a value it does not have. */
+    val dashboardCompact = preferences.dashboardCompact
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun select(mode: ThemeMode) {
         viewModelScope.launch { preferences.setThemeMode(mode) }
+    }
+
+    fun setDashboardCompact(compact: Boolean) {
+        viewModelScope.launch { preferences.setDashboardCompact(compact) }
     }
 }
 
@@ -45,25 +57,46 @@ private fun ThemeMode.label() = when (this) {
 fun AppearanceScreen(onBack: () -> Unit) {
     val viewModel = appViewModel { c, _ -> AppearanceViewModel(c.preferences) }
     val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val compact by viewModel.dashboardCompact.collectAsStateWithLifecycle()
     ScreenScaffold("Appearance", onBack = onBack) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .selectableGroup(),
+                .verticalScroll(rememberScrollState()),
         ) {
-            for (mode in ThemeMode.entries) {
-                ListItem(
-                    headlineContent = { Text(mode.label()) },
-                    leadingContent = { RadioButton(selected = theme == mode, onClick = null) },
-                    modifier = Modifier.selectable(
-                        selected = theme == mode,
-                        role = Role.RadioButton,
-                        onClick = { viewModel.select(mode) },
-                    ),
-                )
+            Column(Modifier.selectableGroup()) {
+                for (mode in ThemeMode.entries) {
+                    ListItem(
+                        headlineContent = { Text(mode.label()) },
+                        leadingContent = { RadioButton(selected = theme == mode, onClick = null) },
+                        modifier = Modifier.selectable(
+                            selected = theme == mode,
+                            role = Role.RadioButton,
+                            onClick = { viewModel.select(mode) },
+                        ),
+                    )
+                }
             }
+            HorizontalDivider()
+            ListItem(
+                headlineContent = { Text("Compact dashboard") },
+                supportingContent = {
+                    Text(
+                        "Show only your available balance, wallets, and recent transactions.",
+                    )
+                },
+                // The whole row is the switch.
+                trailingContent = { Switch(checked = compact == true, onCheckedChange = null) },
+                modifier = Modifier
+                    .testTag("compact_dashboard")
+                    .toggleable(
+                        value = compact == true,
+                        enabled = compact != null,
+                        role = Role.Switch,
+                        onValueChange = viewModel::setDashboardCompact,
+                    ),
+            )
         }
     }
 }

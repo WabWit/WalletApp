@@ -1,6 +1,8 @@
 package com.pesobudget.app.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -57,11 +59,20 @@ private fun ComposeTestRule.cutOffText(screen: String): List<String> {
         val layout = results.firstOrNull() ?: return@mapNotNull null
         // Scrolled completely out of view: it is checked when it is brought into view.
         if (node.boundsInRoot.height <= 0f) return@mapNotNull null
-        val reason = layout.problem(node.boundsInRoot.width, node.size.width)
+        // The wallet row scrolls sideways, so what is partly past its edge is not cut off.
+        val shownWidth = if (node.isInWalletStrip()) {
+            node.size.width.toFloat()
+        } else {
+            node.boundsInRoot.width
+        }
+        val reason = layout.problem(shownWidth, node.size.width)
             ?: return@mapNotNull null
         "$screen: \"${layout.layoutInput.text}\" $reason (${layout.size})"
     }
 }
+
+private fun SemanticsNode.isInWalletStrip(): Boolean = generateSequence(parent) { it.parent }
+    .any { it.config.getOrNull(SemanticsProperties.TestTag) == "wallet_strip" }
 
 /**
  * Why some of the text cannot be seen, if so. `hasVisualOverflow` is not used: it compares

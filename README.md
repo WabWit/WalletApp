@@ -268,6 +268,13 @@ Hiding changes what Statistics adds up and nothing else:
 - Statistics shows how many transactions the chosen period and wallet leave out. If all of
   that period's income and expenses are hidden, it says so instead of drawing empty charts.
 
+## Dashboard
+
+The Dashboard shows the available balance, a row of wallet cards, the totals behind it (Savings, Net worth and Total debt, with the line saying where Savings comes from), Safe to spend, the active budgets and the latest transactions.
+
+- **Wallet cards** sit under the available balance, one for each wallet that is not archived, in the order of the wallet list. A card shows the name, icon and balance as the wallet list does: an ordinary wallet's balance with a `₱X saved` chip when it has savings buckets, a savings wallet's balance marked *Savings*, and a debt as `Owe ₱X`. Tapping a card opens the wallet editor, and *See all* at the end opens the wallet list. With no wallet there is no row. Balances are worked out from the transactions each time, not stored.
+- **Compact dashboard** keeps only the available balance, the wallet cards, the warning about spent savings and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend and the budgets. The eye icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
+
 ## Storage
 
 - **Room** (`pesobudget.db`): `wallets`, `categories`, `tags`, `transactions`,

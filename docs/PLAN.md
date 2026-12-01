@@ -123,6 +123,11 @@ Rules and figures are described in [the README](../README.md#savings-buckets).
 - [x] A. Data model, balance maths and backup version 2
 - [x] B. Screens: bucket section and editor in the wallet editor, saved chip, picker figures, spend-into-savings confirmation, Dashboard line and warning, archive guard
 
+## Dashboard additions
+
+- [x] Compact dashboard, from the top bar or Settings → Appearance, kept across restarts
+- [x] A row of wallet cards under the available balance
+
 ## 7. Hide from statistics
 
 Rules are described in [the README](../README.md#hide-from-statistics).

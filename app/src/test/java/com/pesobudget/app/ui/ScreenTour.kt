@@ -35,6 +35,9 @@ fun populateForTour() {
     // A savings bucket, so the wallet list, wallet editor and Dashboard show it.
     UiData.bucket(cash, "Emergency", 20_000)
     UiData.transfer(bank, savings, 100_000, fee = 1_500)
+    // A second bucket, then spending into both, for the dashboard warning.
+    UiData.bucket(cash, "Trip", 60_000)
+    UiData.expense(cash, food, 10_000, note = "Taho")
     UiData.finishOnboarding()
 }
 
@@ -62,6 +65,13 @@ fun ComposeTestRule.tourSetup(check: (screen: String) -> Unit) {
 fun ComposeTestRule.tourEveryScreen(check: (screen: String) -> Unit) {
     await(hasTestTag("available"), unmerged = true)
     check("Dashboard")
+    onNodeWithTag("wallet_strip").performScrollToNode(hasContentDescription("See all wallets"))
+    check("Dashboard, last wallets")
+    tapDescribed("Hide dashboard details")
+    await(hasContentDescription("Show dashboard details"))
+    check("Dashboard, compact")
+    tapDescribed("Show dashboard details")
+    await(hasContentDescription("Hide dashboard details"))
     onNodeWithTag("dashboard").performScrollToNode(hasText("Recent transactions"))
     check("Dashboard, lower")
 

@@ -26,6 +26,14 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         ThemeMode.entries.find { it.name == stored[THEME] } ?: ThemeMode.DARK
     }.distinctUntilChanged()
 
+    /** Whether the dashboard leaves out everything but balances to hand, and the latest. */
+    val dashboardCompact: Flow<Boolean> =
+        preferences.map { it[DASHBOARD_COMPACT] ?: false }.distinctUntilChanged()
+
+    suspend fun setDashboardCompact(compact: Boolean) {
+        store.edit { it[DASHBOARD_COMPACT] = compact }
+    }
+
     suspend fun setOnboardingDone(done: Boolean) {
         store.edit { it[ONBOARDING] = done }
     }
@@ -37,5 +45,6 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
     private companion object {
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
         val THEME = stringPreferencesKey("theme_mode")
+        val DASHBOARD_COMPACT = booleanPreferencesKey("dashboard_compact")
     }
 }
