@@ -66,6 +66,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.ui.components.AmountText
@@ -73,6 +74,7 @@ import com.pesobudget.app.ui.components.DelayedLoading
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.ErrorState
 import com.pesobudget.app.ui.components.Formats
+import com.pesobudget.app.ui.components.LocalOfferUndo
 import com.pesobudget.app.ui.components.LocalShowMessage
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.TransactionRow
@@ -91,6 +93,7 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     val total by viewModel.total.collectAsStateWithLifecycle()
     val dailyNet by viewModel.dailyNet.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val shown by viewModel.shown.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     var showFilters by rememberSaveable { mutableStateOf(false) }
 
@@ -99,6 +102,14 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
         message?.let {
             showMessage(it)
             viewModel.messageShown()
+        }
+    }
+
+    val offerUndo = LocalOfferUndo.current
+    LaunchedEffect(shown) {
+        shown?.let { id ->
+            offerUndo("Shown in statistics") { viewModel.hideAgain(id) }
+            viewModel.shownHandled()
         }
     }
 
@@ -178,7 +189,9 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
                         onAction = { viewModel.edit { FilterForm() } },
                     )
                 items.itemCount == 0 -> DelayedLoading()
-                else -> TransactionList(form, items, dailyNet, onEdit, viewModel::delete)
+                else -> TransactionList(
+                    form, items, dailyNet, onEdit, viewModel::delete, viewModel::showInStatistics,
+                )
             }
         }
     }
@@ -201,6 +214,7 @@ private fun TransactionList(
     dailyNet: Map<LocalDate, Long>,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onShowInStatistics: (Long) -> Unit,
 ) {
     val formats = rememberFormats()
     val listState = rememberLazyListState()
@@ -227,7 +241,8 @@ private fun TransactionList(
         ) { index ->
             when (val item = items[index]) {
                 is HistoryItem.Header -> DayHeader(item.date, dailyNet[item.date], formats)
-                is HistoryItem.Row -> SwipeableRow(item.details, onEdit, onDelete)
+                is HistoryItem.Row ->
+                    SwipeableRow(item.details, onEdit, onDelete, onShowInStatistics)
                 null -> Unit
             }
         }
@@ -259,6 +274,7 @@ private fun SwipeableRow(
     details: TransactionWithDetails,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onShowInStatistics: (Long) -> Unit,
 ) {
     val id = details.transaction.id
     val delete by rememberUpdatedState({ onDelete(id) })
@@ -311,7 +327,7 @@ private fun SwipeableRow(
                     )
                 },
         ) {
-            TransactionRow(details)
+            TransactionRow(details, onShowInStatistics = { onShowInStatistics(id) })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text("Edit") },
@@ -374,6 +390,9 @@ private fun ActiveFilters(
         }
         Money.parse(form.maxAmount)?.let { max ->
             add(ActiveFilter("At most ${Money.format(max)}") { it.copy(maxAmount = "") })
+        }
+        if (form.hidden != HiddenFilter.ANY) {
+            add(ActiveFilter(form.hidden.filterLabel()) { it.copy(hidden = HiddenFilter.ANY) })
         }
     }
     FlowRow(

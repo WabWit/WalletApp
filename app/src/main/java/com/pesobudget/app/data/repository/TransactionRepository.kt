@@ -19,6 +19,7 @@ import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.usecase.LedgerRules
 import com.pesobudget.app.domain.usecase.StatsMath
@@ -131,6 +132,7 @@ class TransactionRepository(
             note = draft.note?.trim()?.ifEmpty { null },
             createdAt = existing?.transaction?.createdAt ?: now,
             updatedAt = now,
+            excludedFromStatistics = draft.excludedFromStatistics && draft.type.canBeHidden,
         )
         archivedGuard(existing?.transaction?.toLedgerEntry(), entity.toLedgerEntry())
             ?.let { return Outcome.Failure(it) }
@@ -194,6 +196,23 @@ class TransactionRepository(
         }
         return Outcome.Success(id)
     }
+
+    /**
+     * Hides a transaction from Statistics or shows it again. No money moves, so this is
+     * also allowed in an archived wallet.
+     */
+    suspend fun setExcludedFromStatistics(id: Long, excluded: Boolean): Outcome<Unit> =
+        db.withTransaction {
+            val existing = dao.getDetails(id)?.transaction
+                ?: return@withTransaction invalid("This transaction no longer exists.")
+            val value = excluded && existing.type.canBeHidden
+            if (existing.excludedFromStatistics != value) {
+                dao.update(
+                    existing.copy(excludedFromStatistics = value, updatedAt = time.nowMillis()),
+                )
+            }
+            Outcome.Success(Unit)
+        }
 
     /** Receipt files are left in place until [purgeFiles], so the deletion can be undone. */
     suspend fun delete(id: Long): Outcome<DeletedTransaction> = db.withTransaction {

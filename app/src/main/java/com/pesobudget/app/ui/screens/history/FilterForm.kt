@@ -2,6 +2,7 @@ package com.pesobudget.app.ui.screens.history
 
 import android.os.Parcelable
 import com.pesobudget.app.data.entity.CategoryWithTags
+import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.Money
@@ -24,6 +25,7 @@ data class FilterForm(
     val customEnd: Long? = null,
     val minAmount: String = "",
     val maxAmount: String = "",
+    val hidden: HiddenFilter = HiddenFilter.ANY,
 ) : Parcelable {
 
     fun toFilter() = TransactionFilter(
@@ -41,12 +43,18 @@ data class FilterForm(
         },
         minAmount = Money.parse(minAmount),
         maxAmount = Money.parse(maxAmount),
+        hidden = hidden,
     )
 
     /** How many filters, not counting search text, are narrowing the list. */
     val filterCount: Int
         get() = types.size + walletIds.size + categoryIds.size + tagIds.size +
-            listOfNotNull(preset, Money.parse(minAmount), Money.parse(maxAmount)).size
+            listOfNotNull(
+                preset,
+                Money.parse(minAmount),
+                Money.parse(maxAmount),
+                hidden.takeIf { it != HiddenFilter.ANY },
+            ).size
 
     val amountRangeIsEmpty: Boolean
         get() {

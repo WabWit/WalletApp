@@ -61,6 +61,7 @@ Indices: unique (`categoryId`, `name`).
 | feePayer | FeePayer | default SOURCE; ignored unless TRANSFER |
 | note | String? | |
 | createdAt, updatedAt | Long | |
+| excludedFromStatistics | Boolean | database version 3; default 0; always 0 for TRANSFER |
 
 Indices: `dateTime`, `walletId`, `toWalletId`, (`type`, `dateTime`).
 
@@ -91,7 +92,7 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 1. **Balances.** SQL returns six per-wallet aggregates, one per line of the formula. One pure function, `WalletBalance.derive`, combines them.
 2. **CSV and initial balances.** The required header has no initial balance or wallet type. Balance parity therefore holds when wallets already exist: *Replace* replaces transactions and their splits only, and keeps wallets, categories and budgets. Wallets missing on import are created as OTHER with a zero initial balance, and the preview says so. Full-fidelity transfer between devices is the job of backup/restore.
 3. **CSV Replace and receipts.** CSV carries no receipts, so Replace removes existing ones. The confirmation dialog must say this.
-4. **CSV Merge** skips rows identical to existing transactions, counted as a multiset, so re-importing your own export changes nothing while real duplicates survive.
+4. **CSV Merge** skips rows identical to existing transactions, counted as a multiset, so re-importing your own export changes nothing while real duplicates survive. The statistics flag is not part of that identity; rows that agree on it are paired first.
 5. **CSV grouping.** There is no transaction id column. A transaction is a run of consecutive rows with the same shared fields whose `split_amount` values add up to `amount`. Split amounts are positive, so the boundary is unambiguous.
 6. **Unique names** for wallets and for categories per type, because CSV refers to them by name.
 7. **Daily net total** is income minus expense. Transfers and fees are excluded; fees are reported in Statistics.
@@ -121,3 +122,9 @@ Rules and figures are described in [the README](../README.md#savings-buckets).
 
 - [x] A. Data model, balance maths and backup version 2
 - [ ] B. Screens and interactions (not started)
+
+## 7. Hide from statistics
+
+Rules are described in [the README](../README.md#hide-from-statistics).
+
+- [x] Flag, migration to database version 3, Statistics queries, CSV column, backup version 3 and screens

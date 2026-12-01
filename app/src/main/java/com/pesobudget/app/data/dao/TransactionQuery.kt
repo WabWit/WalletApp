@@ -1,6 +1,7 @@
 package com.pesobudget.app.data.dao
 
 import androidx.sqlite.db.SimpleSQLiteQuery
+import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionFilter
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -79,6 +80,12 @@ object TransactionQuery {
         filter.maxAmount?.let {
             clauses += "t.amount <= ?"
             args.add(it)
+        }
+
+        when (filter.hidden) {
+            HiddenFilter.ANY -> Unit
+            HiddenFilter.ONLY_HIDDEN -> clauses += "t.excludedFromStatistics = 1"
+            HiddenFilter.ONLY_SHOWN -> clauses += "t.excludedFromStatistics = 0"
         }
 
         val text = filter.query.trim()

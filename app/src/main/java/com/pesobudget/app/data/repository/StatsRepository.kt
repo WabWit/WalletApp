@@ -3,6 +3,7 @@ package com.pesobudget.app.data.repository
 import com.pesobudget.app.data.dao.CategoryTotal
 import com.pesobudget.app.data.dao.PeriodTotals
 import com.pesobudget.app.data.database.AppDatabase
+import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.usecase.StatsMath
 import com.pesobudget.app.domain.usecase.TimedAmount
@@ -17,7 +18,13 @@ data class Statistics(
     val totals: PeriodTotals,
     val categories: List<CategoryTotal>,
     val trend: Trend,
-)
+    /** Expenses and income in the period that are hidden from the figures above. */
+    val hiddenCount: Int = 0,
+) {
+    /** The period has income or expenses, and every one of them is hidden. */
+    val everythingHidden: Boolean
+        get() = hiddenCount > 0 && totals.income == 0L && totals.expense == 0L
+}
 
 class StatsRepository(private val db: AppDatabase) {
     private val dao = db.statsDao()
@@ -29,9 +36,25 @@ class StatsRepository(private val db: AppDatabase) {
             dao.observeTotals(start, end, walletId),
             dao.observeExpenseByCategory(start, end, walletId),
             dao.observeExpenses(start, end, walletId),
-        ) { totals, categories, expenses ->
+            hiddenCount(range, zone, walletId),
+        ) { totals, categories, expenses, hidden ->
             val amounts = expenses.map { TimedAmount(it.dateTime, it.type, it.amount) }
-            Statistics(totals, categories, StatsMath.spendingTrend(amounts, range, zone))
+            val trend = StatsMath.spendingTrend(amounts, range, zone)
+            Statistics(totals, categories, trend, hidden)
         }.flowOn(Dispatchers.Default)
     }
+
+    /** How many transactions in the range and wallet are hidden from statistics. */
+    fun hiddenCount(range: DateRange, zone: ZoneId, walletId: Long?): Flow<Int> =
+        dao.observeHiddenCount(
+            range.startMillis(zone), range.endMillisExclusive(zone), walletId,
+        )
+
+    /** The hidden transactions themselves, newest first. */
+    fun hidden(
+        range: DateRange,
+        zone: ZoneId,
+        walletId: Long?,
+    ): Flow<List<TransactionWithDetails>> =
+        dao.observeHidden(range.startMillis(zone), range.endMillisExclusive(zone), walletId)
 }

@@ -6,6 +6,7 @@ import com.pesobudget.app.domain.model.CsvSplit
 import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.NameRules
 import java.time.LocalDate
@@ -20,10 +21,14 @@ import java.time.format.DateTimeParseException
  * split amounts add up to the transaction amount.
  */
 object CsvCodec {
+    private const val EXCLUDED_COLUMN = "excluded_from_stats"
     val HEADER = listOf(
         "date", "time", "type", "wallet", "to_wallet", "amount", "fee", "fee_payer",
-        "category", "split_amount", "split_note", "tags", "note",
+        "category", "split_amount", "split_note", "tags", "note", EXCLUDED_COLUMN,
     )
+
+    /** Files written before [EXCLUDED_COLUMN] existed are still read. */
+    private val OLDER_HEADER = HEADER - EXCLUDED_COLUMN
     private const val TAG_SEPARATOR = "|"
 
     fun export(transactions: List<CsvTransaction>): String = buildString {
@@ -40,8 +45,9 @@ object CsvCodec {
                 if (transfer) Money.toPlain(t.fee) else "",
                 if (transfer) t.feePayer.name else "",
             )
+            val excluded = if (t.excludedFromStatistics && t.type.canBeHidden) "1" else "0"
             if (transfer) {
-                appendRow(shared + listOf("", "", "", "", t.note.orEmpty()))
+                appendRow(shared + listOf("", "", "", "", t.note.orEmpty(), excluded))
             } else {
                 for (s in t.splits) {
                     appendRow(
@@ -51,6 +57,7 @@ object CsvCodec {
                             s.note.orEmpty(),
                             s.tags.joinToString(TAG_SEPARATOR),
                             t.note.orEmpty(),
+                            excluded,
                         ),
                     )
                 }
@@ -64,8 +71,9 @@ object CsvCodec {
         if (errors.isNotEmpty()) return CsvParseResult(emptyList(), errors)
 
         val header = records.firstOrNull()?.fields?.map { it.trim().lowercase() }
-        if (header != HEADER) {
-            val message = "Header must be exactly: ${HEADER.joinToString(",")}"
+        if (header == null || (header != HEADER && header != OLDER_HEADER)) {
+            val message = "Header must be exactly: ${HEADER.joinToString(",")} " +
+                "(the last column may be left out)"
             return CsvParseResult(emptyList(), listOf(CsvError(1, message)))
         }
 
@@ -86,7 +94,7 @@ object CsvCodec {
         for (record in records.drop(1)) {
             if (record.fields.all { it.isBlank() }) continue
             val row = try {
-                readRow(record.fields)
+                readRow(record.fields, header.size)
             } catch (e: RowException) {
                 errors += CsvError(record.line, e.message.orEmpty())
                 pending = null
@@ -134,13 +142,15 @@ object CsvCodec {
     private fun CsvTransaction.sharesColumnsWith(other: CsvTransaction): Boolean =
         dateTime == other.dateTime && type == other.type &&
             wallet.equals(other.wallet, ignoreCase = true) &&
-            amount == other.amount && note == other.note
+            amount == other.amount && note == other.note &&
+            excludedFromStatistics == other.excludedFromStatistics
 
     private fun fail(message: String): Nothing = throw RowException(message)
 
-    private fun readRow(fields: List<String>): CsvTransaction {
-        if (fields.size != HEADER.size) fail("Expected ${HEADER.size} columns, found ${fields.size}")
-        fun column(name: String) = fields[HEADER.indexOf(name)]
+    /** [columns] is the width of the file's own header; a column it lacks reads as blank. */
+    private fun readRow(fields: List<String>, columns: Int): CsvTransaction {
+        if (fields.size != columns) fail("Expected $columns columns, found ${fields.size}")
+        fun column(name: String) = fields.getOrNull(HEADER.indexOf(name)).orEmpty()
         fun name(column: String) = column(column).trim()
 
         val date = try {
@@ -171,6 +181,11 @@ object CsvCodec {
             else Money.parse(raw)?.takeIf { it >= 0 } ?: fail("fee must be zero or more")
         }
         val note = column("note").ifEmpty { null }
+        val excluded = when (name(EXCLUDED_COLUMN).lowercase()) {
+            "", "0", "false" -> false
+            "1", "true" -> true
+            else -> fail("$EXCLUDED_COLUMN must be 1, 0, true, false or blank")
+        }
         val dateTime = LocalDateTime.of(date, time)
 
         if (type == TransactionType.TRANSFER) {
@@ -206,6 +221,7 @@ object CsvCodec {
         val split = CsvSplit(category, splitAmount, column("split_note").ifEmpty { null }, tags)
         return CsvTransaction(
             dateTime, type, wallet, amount = amount, note = note, splits = listOf(split),
+            excludedFromStatistics = excluded,
         )
     }
 

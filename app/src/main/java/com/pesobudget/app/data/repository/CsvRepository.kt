@@ -23,6 +23,7 @@ import com.pesobudget.app.domain.model.CsvSplit
 import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
+import com.pesobudget.app.domain.model.canBeHidden
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -170,6 +171,7 @@ class CsvRepository(
                     note = row.note,
                     createdAt = now,
                     updatedAt = now,
+                    excludedFromStatistics = row.excludedFromStatistics && row.type.canBeHidden,
                 ),
             )
             val type = if (row.type == TransactionType.INCOME) {
@@ -251,6 +253,7 @@ class CsvRepository(
         fee = transaction.feeAmount,
         feePayer = transaction.feePayer,
         note = transaction.note,
+        excludedFromStatistics = transaction.excludedFromStatistics,
         splits = orderedSplits().map { item ->
             CsvSplit(
                 category = item.category.name,

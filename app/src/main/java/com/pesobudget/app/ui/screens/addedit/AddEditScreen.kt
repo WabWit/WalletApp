@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -44,6 +47,7 @@ import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
+import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.SpendingWarning
 import com.pesobudget.app.domain.usecase.ValidationError
@@ -269,6 +273,11 @@ private fun FormFields(
             .fillMaxWidth()
             .testTag("note"),
     )
+    if (form.type.canBeHidden) {
+        HideFromStatistics(form.excludedFromStatistics) { value ->
+            viewModel.edit { it.copy(excludedFromStatistics = value) }
+        }
+    }
     Receipts(
         attachments = form.attachments,
         onPick = viewModel::importImages,
@@ -276,6 +285,41 @@ private fun FormFields(
         onCameraResult = viewModel::onCameraResult,
         onRemove = viewModel::removeAttachment,
     )
+}
+
+/** The whole row is the switch, so its explanation is read out with it. */
+@Composable
+private fun HideFromStatistics(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hide_from_statistics")
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            val small = MaterialTheme.typography.bodySmall
+            Text("Hide from statistics")
+            Text(
+                "Balances and budgets still update. Statistics will ignore it.",
+                style = small,
+                color = muted,
+            )
+            if (checked) {
+                Text(
+                    "If this money is earmarked, hide the matching expense too, " +
+                        "so Statistics stays balanced.",
+                    style = small,
+                    color = muted,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 @Composable

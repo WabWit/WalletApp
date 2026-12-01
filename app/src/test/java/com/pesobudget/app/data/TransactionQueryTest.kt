@@ -3,6 +3,7 @@ package com.pesobudget.app.data
 import androidx.paging.PagingSource
 import com.pesobudget.app.data.dao.TransactionQuery
 import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionFilter
@@ -164,8 +165,8 @@ class TransactionQueryTest {
     }
 
     /**
-     * Turns each of the eight kinds of search and filter on and off, in all 256 ways, over a
-     * random ledger, and compares the query with the same rules written in plain Kotlin.
+     * Combines every kind of search and filter, in all 768 ways, over a random ledger, and
+     * compares the query with the same rules written in plain Kotlin.
      */
     @Test
     fun everyCombinationOfSearchAndFiltersMatchesAPlainImplementation() = runBlocking {
@@ -206,17 +207,23 @@ class TransactionQueryTest {
                     },
                 )
             }
-            repo.save(draft) to draft
+            // The repository never hides a transfer, so neither does the expectation.
+            val hidden = draft.type != TransactionType.TRANSFER && random.nextInt(3) == 0
+            val marked = draft.copy(excludedFromStatistics = hidden)
+            repo.save(marked) to marked
         }
         // Start from this test's own rows only.
         listOf(lunch, salary, split, move).forEach { repo.transactions.delete(it).value() }
 
         val today = LocalDate.parse("2026-11-28")
         var nonEmpty = 0
+        val switches = listOf(false, true).flatMap { withQuery ->
+            HiddenFilter.entries.map { withQuery to it }
+        }
         for (query in listOf("monthly", "cash", "25.00")) {
             for (mask in 0 until 128) {
                 fun on(bit: Int) = mask and (1 shl bit) != 0
-                for (withQuery in listOf(false, true)) {
+                for ((withQuery, hidden) in switches) {
                     val filter = TransactionFilter(
                         query = if (withQuery) query else "",
                         types = if (on(0)) setOf(TransactionType.EXPENSE) else emptySet(),
@@ -226,6 +233,7 @@ class TransactionQueryTest {
                         range = if (on(4)) RangeSelection(RangePreset.THIS_MONTH) else null,
                         minAmount = if (on(5)) 20_000 else null,
                         maxAmount = if (on(6)) 70_000 else null,
+                        hidden = hidden,
                     )
                     val expected = saved.filter { (_, d) ->
                         val amount = d.amount!!
@@ -250,6 +258,11 @@ class TransactionQueryTest {
                                 d.dateTime < range.endMillisExclusive(repo.zone))) &&
                             (filter.minAmount == null || amount >= filter.minAmount!!) &&
                             (filter.maxAmount == null || amount <= filter.maxAmount!!) &&
+                            when (filter.hidden) {
+                                HiddenFilter.ANY -> true
+                                HiddenFilter.ONLY_HIDDEN -> d.excludedFromStatistics
+                                HiddenFilter.ONLY_SHOWN -> !d.excludedFromStatistics
+                            } &&
                             (text.isEmpty() || words.any { it.contains(text, ignoreCase = true) } ||
                                 (text[0].isDigit() && amounts.any { text in it }))
                     }.sortedWith(

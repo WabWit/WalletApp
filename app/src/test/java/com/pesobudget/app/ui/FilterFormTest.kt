@@ -4,6 +4,7 @@ import com.pesobudget.app.data.entity.CategoryEntity
 import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.data.entity.TagEntity
 import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.RangePreset
@@ -34,7 +35,10 @@ class FilterFormTest {
 
     @Test
     fun everyChoiceReachesTheFilter() {
-        val form = FilterForm(query = " rice ", minAmount = "1", maxAmount = "2.50")
+        val form = FilterForm(
+            query = " rice ", minAmount = "1", maxAmount = "2.50",
+            hidden = HiddenFilter.ONLY_HIDDEN,
+        )
             .toggleType(TransactionType.EXPENSE)
             .toggleWallet(4)
             .toggleCategory(1, categories)
@@ -50,7 +54,8 @@ class FilterFormTest {
         assertEquals(today, filter.range?.customEnd)
         assertEquals(100L, filter.minAmount)
         assertEquals(250L, filter.maxAmount)
-        assertEquals(7, form.filterCount)
+        assertEquals(HiddenFilter.ONLY_HIDDEN, filter.hidden)
+        assertEquals(8, form.filterCount)
     }
 
     @Test

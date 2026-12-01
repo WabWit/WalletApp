@@ -2,6 +2,9 @@ package com.pesobudget.app.domain.model
 
 import com.pesobudget.app.domain.period.RangeSelection
 
+/** Whether the list is narrowed by the "hide from statistics" flag. */
+enum class HiddenFilter { ANY, ONLY_HIDDEN, ONLY_SHOWN }
+
 /** Different kinds of filter are combined with AND; values within one kind with OR. */
 data class TransactionFilter(
     val query: String = "",
@@ -12,6 +15,7 @@ data class TransactionFilter(
     val range: RangeSelection? = null,
     val minAmount: Long? = null,
     val maxAmount: Long? = null,
+    val hidden: HiddenFilter = HiddenFilter.ANY,
 ) {
     /** True when any search text or filter narrows the list. */
     val isActive: Boolean get() = this != TransactionFilter()

@@ -15,6 +15,7 @@ import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
+import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Earmark
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.BucketRules
@@ -42,12 +43,16 @@ class BackupException(message: String) : Exception(message)
 /** The `backup.json` document inside a backup archive. */
 object BackupFormat {
     const val FORMAT = "pesobudget-backup"
-    /** Written by this app. Version 2 added `savingsBuckets`. */
-    const val VERSION = 2
+    /**
+     * Written by this app. Version 2 added `savingsBuckets`, version 3 added
+     * `excludedFromStatistics` to each transaction.
+     */
+    const val VERSION = 3
 
     /** The oldest version that can still be restored. */
     private const val OLDEST_VERSION = 1
     private const val BUCKETS_SINCE = 2
+    private const val HIDDEN_SINCE = 3
     const val JSON_ENTRY = "backup.json"
 
     /** Receipt files sit directly in `receipts/`; nothing else is accepted. */
@@ -80,6 +85,7 @@ object BackupFormat {
                 "walletId" to it.walletId, "toWalletId" to it.toWalletId, "amount" to it.amount,
                 "feeAmount" to it.feeAmount, "feePayer" to it.feePayer.name, "note" to it.note,
                 "createdAt" to it.createdAt, "updatedAt" to it.updatedAt,
+                "excludedFromStatistics" to it.excludedFromStatistics,
             )
         })
         .put("splits", array(data.splits) {
@@ -154,9 +160,13 @@ object BackupFormat {
                     TagEntity(it.long("id"), it.long("categoryId"), it.string("name"))
                 },
                 transactions = root.rows("transactions") {
+                    val type = it.enum<TransactionType>("type")
+                    // An older backup has no flag: everything in it is shown.
+                    val excluded =
+                        version >= HIDDEN_SINCE && it.boolean("excludedFromStatistics")
                     TransactionEntity(
                         id = it.long("id"),
-                        type = it.enum<TransactionType>("type"),
+                        type = type,
                         dateTime = it.long("dateTime"),
                         walletId = it.long("walletId"),
                         toWalletId = if (it.isNull("toWalletId")) null else it.long("toWalletId"),
@@ -166,6 +176,7 @@ object BackupFormat {
                         note = if (it.isNull("note")) null else it.string("note"),
                         createdAt = it.long("createdAt"),
                         updatedAt = it.long("updatedAt"),
+                        excludedFromStatistics = excluded && type.canBeHidden,
                     )
                 },
                 splits = root.rows("splits") {
