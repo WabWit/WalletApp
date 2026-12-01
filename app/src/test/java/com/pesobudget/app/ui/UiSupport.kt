@@ -137,6 +137,7 @@ object UiData {
         note: String? = null,
         tagIds: Set<Long> = emptySet(),
         type: TransactionType = TransactionType.EXPENSE,
+        hidden: Boolean = false,
     ): Long = save(
         TransactionDraft(
             type = type,
@@ -145,6 +146,7 @@ object UiData {
             amount = amount,
             note = note,
             splits = listOf(SplitDraft(categoryId, amount, tagIds = tagIds)),
+            excludedFromStatistics = hidden,
         ),
     )
 

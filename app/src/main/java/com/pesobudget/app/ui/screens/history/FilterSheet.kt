@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.ui.components.DateButton
@@ -46,6 +47,12 @@ internal fun RangePreset.label() = when (this) {
     RangePreset.LAST_3_MONTHS -> "Last 3 months"
     RangePreset.THIS_YEAR -> "This year"
     RangePreset.CUSTOM -> "Custom"
+}
+
+internal fun HiddenFilter.filterLabel() = when (this) {
+    HiddenFilter.ANY -> "Any"
+    HiddenFilter.ONLY_HIDDEN -> "Only hidden"
+    HiddenFilter.ONLY_SHOWN -> "Only shown"
 }
 
 private val HISTORY_PRESETS = listOf(
@@ -184,6 +191,15 @@ fun FilterSheet(
                     label = "Maximum",
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            SectionHeader("Hidden from statistics")
+            Chips {
+                for (choice in HiddenFilter.entries) {
+                    Chip(choice.filterLabel(), form.hidden == choice) {
+                        onChange { it.copy(hidden = choice) }
+                    }
+                }
             }
 
             Row(

@@ -225,6 +225,31 @@ money left. Income cannot be recorded into a debt wallet.
 The older **Credit** type still counts toward available. To treat a card as debt instead,
 change that wallet's type to Debt.
 
+## Hide from statistics
+
+An expense or income can be hidden from the *Statistics* screen, for example money that only
+passes through, or income earmarked for one purchase. The switch is in the editor, below the
+note. Hidden transactions carry a crossed-out eye in the dashboard and history lists; tapping
+it in history shows the transaction in statistics again, with undo. The history filters can
+list only hidden or only shown transactions.
+
+Hiding changes what Statistics adds up and nothing else:
+
+| Left out for hidden transactions | Not affected |
+|---|---|
+| Income, expense and net | Wallet balances, available, savings, debt and net worth |
+| Expenses by category | Budgets: a hidden expense still uses its category's budget |
+| Spending over time | Safe to spend and savings buckets |
+| | History, its day totals and the dashboard figures |
+| | The current wallet balances chart |
+
+- Each transaction is hidden on its own. Hiding an income does not hide a related expense.
+- A split transaction is hidden as a whole.
+- Transfers cannot be hidden, so transfer fees are always counted. The repository, CSV import
+  and restore all store a transfer as shown.
+- Statistics shows how many transactions the chosen period and wallet leave out. If all of
+  that period's income and expenses are hidden, it says so instead of drawing empty charts.
+
 ## Storage
 
 - **Room** (`pesobudget.db`): `wallets`, `categories`, `tags`, `transactions`,
@@ -232,9 +257,10 @@ change that wallet's type to Debt.
 - **DataStore**: theme choice and whether onboarding is finished.
 - **Receipts**: private files under `files/receipts/`, with thumbnails in `receipts/thumbs/`.
 
-The database is at version 2. Version 1 databases are upgraded in place by `MIGRATION_1_2`,
-which only adds the `savings_buckets` table. An older build cannot open an upgraded database,
-so back up before installing a newer build if you may want to go back.
+The database is at version 3. Older databases are upgraded in place: `MIGRATION_1_2` adds
+the `savings_buckets` table, and `MIGRATION_2_3` adds `transactions.excludedFromStatistics`,
+false for every existing row. An older build cannot open an upgraded database, so back up
+before installing a newer build if you may want to go back.
 
 A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
 the version and add a migration. There is no destructive fallback.
@@ -248,8 +274,11 @@ the version and add a migration. There is no destructive fallback.
 - The first row must be this header (case and surrounding spaces are ignored):
 
 ```
-date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split_note,tags,note
+date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split_note,tags,note,excluded_from_stats
 ```
+
+  The last column may be left out of both the header and the rows, as in files from earlier
+  builds; every transaction is then shown in statistics.
 
 | Column | Meaning |
 |---|---|
@@ -266,18 +295,19 @@ date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split
 | `split_note` | Optional |
 | `tags` | Optional, separated by `\|`; they belong to the row's category |
 | `note` | Optional transaction note |
+| `excluded_from_stats` | `1`, `0`, `true`, `false` or blank (false). Export writes `1` or `0`. Anything else is an invalid row. A transfer is never hidden, whatever it says |
 
 An expense or income has one row per split. The rows of a split transaction are consecutive,
-repeat the same `date`, `time`, `type`, `wallet`, `amount` and `note`, and their
-`split_amount` values add up to `amount`. A transfer is one row with the four category and
-split columns empty.
+repeat the same `date`, `time`, `type`, `wallet`, `amount`, `note` and
+`excluded_from_stats`, and their `split_amount` values add up to `amount`. A transfer is one
+row with the four category and split columns empty.
 
 ```
-date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split_note,tags,note
-2026-01-15,12:30:00,EXPENSE,Cash,,500.00,,,Food,350.00,,Lunch|Work,Team meal
-2026-01-15,12:30:00,EXPENSE,Cash,,500.00,,,Transport,150.00,Taxi back,,Team meal
-2026-01-16,09:00:00,INCOME,Bank,,25000.00,,,Salary,25000.00,,,
-2026-01-17,18:05:00,TRANSFER,Bank,Cash,1000.00,15.00,SOURCE,,,,,ATM withdrawal
+date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split_note,tags,note,excluded_from_stats
+2026-01-15,12:30:00,EXPENSE,Cash,,500.00,,,Food,350.00,,Lunch|Work,Team meal,0
+2026-01-15,12:30:00,EXPENSE,Cash,,500.00,,,Transport,150.00,Taxi back,,Team meal,0
+2026-01-16,09:00:00,INCOME,Bank,,25000.00,,,Salary,25000.00,,,,1
+2026-01-17,18:05:00,TRANSFER,Bank,Cash,1000.00,15.00,SOURCE,,,,,ATM withdrawal,0
 ```
 
 **Import.** A preview comes first. Any invalid row is listed with its line number and nothing
@@ -285,6 +315,8 @@ is imported until the file is fixed. Names are limited to 60 characters; notes a
 
 - **Merge** adds only transactions that are not already there. Duplicates are counted: if the
   device has one copy and the file has two, one is added. Names match ignoring ASCII case.
+  A difference in `excluded_from_stats` alone does not make a new transaction, and the one on
+  the device keeps its setting.
 - **Replace** removes all transactions and their receipts, then adds the file's. Wallets,
   categories, tags and budgets stay.
 - Missing wallets are created as type *Other* with a zero initial balance; missing categories
@@ -306,7 +338,7 @@ backup.json
 receipts/<file name>      one entry per receipt image
 ```
 
-`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`2`), `createdAt`, and one
+`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`3`), `createdAt`, and one
 array per table:
 
 | Array | Fields |
@@ -314,7 +346,7 @@ array per table:
 | `wallets` | `id`, `name`, `type`, `initialBalance`, `color`, `icon`, `isArchived`, `sortOrder`, `createdAt` |
 | `categories` | `id`, `name`, `type`, `icon`, `color`, `isArchived`, `sortOrder` |
 | `tags` | `id`, `categoryId`, `name` |
-| `transactions` | `id`, `type`, `dateTime`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt` |
+| `transactions` | `id`, `type`, `dateTime`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt`, `excludedFromStatistics` |
 | `splits` | `id`, `transactionId`, `categoryId`, `amount`, `note`, `sortOrder` |
 | `splitTags` | `splitId`, `tagId` |
 | `attachments` | `id`, `transactionId`, `localPath`, `mimeType`, `createdAt` |
@@ -327,8 +359,9 @@ zip entry name. Thumbnails are rebuilt on restore; preferences are not included.
 not encrypted.
 
 A wallet's `type` is `CASH`, `BANK`, `E_WALLET`, `CREDIT`, `SAVINGS`, `DEBT` or `OTHER`.
-Version 1 backups, made before savings buckets existed, restore with no buckets and the same
-balances. Builds from before savings buckets cannot restore a version 2 backup.
+Version 1 backups, made before savings buckets existed, restore with no buckets. Version 1
+and 2 backups restore with every transaction shown in statistics. Both give the same balances.
+A build cannot restore a backup of a newer version than its own.
 
 **Restore** replaces all data. The archive is unpacked to a scratch folder and fully checked
 (references, split sums, names, entry names) before anything changes. The database is then
@@ -359,5 +392,5 @@ All tests run on the JVM (`app/src/test`); no device is needed.
 | Folder | Covers |
 |---|---|
 | `domain` | Balances with both fee payers, totals including debt, budget periods and thresholds, safe to spend, split validation, CSV round trip |
-| `data` | Room queries, search and filters, repositories, debt wallets, savings buckets, the upgrade from database version 1, CSV and backup round trips, restoring a version 1 backup (Robolectric) |
+| `data` | Room queries, search and filters, repositories, debt wallets, savings buckets, hiding from statistics, the upgrades from database versions 1 and 2, CSV and backup round trips, restoring version 1 and 2 backups (Robolectric) |
 | `ui` | The real app driven through its screens, accessibility names and touch targets, large text (Robolectric, Android 14) |

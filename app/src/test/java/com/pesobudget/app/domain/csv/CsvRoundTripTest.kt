@@ -64,6 +64,7 @@ class CsvRoundTripTest {
                     amount = splits.sumOf { it.amount },
                     note = texts.random(random),
                     splits = splits,
+                    excludedFromStatistics = random.nextBoolean(),
                 )
             }
         }
@@ -112,10 +113,10 @@ class CsvRoundTripTest {
     fun reportsEachBadRowWithItsLine() {
         val text = listOf(
             header,
-            "2026-13-01,08:00,EXPENSE,Cash,,1.00,,,Food,1.00,,,",
-            "2026-01-01,08:00,EXPENSE,Cash,,1.001,,,Food,1.00,,,",
-            "2026-01-01,08:00,TRANSFER,Cash,cash,1.00,0,SOURCE,,,,,",
-            "2026-01-01,08:00,EXPENSE,Cash,,1.00,,,,1.00,,,",
+            "2026-13-01,08:00,EXPENSE,Cash,,1.00,,,Food,1.00,,,,",
+            "2026-01-01,08:00,EXPENSE,Cash,,1.001,,,Food,1.00,,,,",
+            "2026-01-01,08:00,TRANSFER,Cash,cash,1.00,0,SOURCE,,,,,,",
+            "2026-01-01,08:00,EXPENSE,Cash,,1.00,,,,1.00,,,,",
             "too,short",
         ).joinToString("\n")
         assertEquals(listOf(2, 3, 4, 5, 6), CsvCodec.parse(text).errors.map { it.line })
@@ -123,15 +124,15 @@ class CsvRoundTripTest {
 
     @Test
     fun splitSumMismatchIsAnError() {
-        val short = "$header\n2026-01-01,08:00,EXPENSE,Cash,,10.00,,,Food,4.00,,,"
-        val over = "$header\n2026-01-01,08:00,EXPENSE,Cash,,10.00,,,Food,11.00,,,"
+        val short = "$header\n2026-01-01,08:00,EXPENSE,Cash,,10.00,,,Food,4.00,,,,"
+        val over = "$header\n2026-01-01,08:00,EXPENSE,Cash,,10.00,,,Food,11.00,,,,"
         assertEquals(listOf(2), CsvCodec.parse(short).errors.map { it.line })
         assertEquals(listOf(2), CsvCodec.parse(over).errors.map { it.line })
     }
 
     @Test
     fun lineNumbersAccountForMultilineValues() {
-        val text = "$header\n2026-01-01,08:00,EXPENSE,Cash,,1.00,,,Food,1.00,,,\"a\nb\"\nbad,row"
+        val text = "$header\n2026-01-01,08:00,EXPENSE,Cash,,1.00,,,Food,1.00,,,\"a\nb\",\nbad,row"
         assertEquals(listOf(4), CsvCodec.parse(text).errors.map { it.line })
     }
 

@@ -67,7 +67,7 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
             )
         }
         composable(Routes.STATISTICS) {
-            StatisticsScreen()
+            StatisticsScreen(onEdit = { navController.navigate(Routes.add(id = it)) })
         }
         composable(
             Routes.ADD,

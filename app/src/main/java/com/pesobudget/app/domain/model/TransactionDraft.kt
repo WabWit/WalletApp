@@ -18,4 +18,11 @@ data class TransactionDraft(
     val feePayer: FeePayer = FeePayer.SOURCE,
     val note: String? = null,
     val splits: List<SplitDraft> = emptyList(),
+    val excludedFromStatistics: Boolean = false,
 )
+
+/**
+ * Only expenses and income can be hidden from Statistics. A transfer is never saved hidden,
+ * so its fee is always counted.
+ */
+val TransactionType.canBeHidden: Boolean get() = this != TransactionType.TRANSFER

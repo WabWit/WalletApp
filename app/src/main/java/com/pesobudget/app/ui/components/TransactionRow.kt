@@ -1,22 +1,30 @@
 package com.pesobudget.app.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -36,9 +44,16 @@ import com.pesobudget.app.ui.theme.LocalStatusColors
 
 private const val TRANSFER_COLOR = 0xFF607D8B
 
-/** One transaction as shown in lists. */
+/**
+ * One transaction as shown in lists. A hidden one is marked with a crossed-out eye, which is
+ * a button when [onShowInStatistics] is given.
+ */
 @Composable
-fun TransactionRow(item: TransactionWithDetails, modifier: Modifier = Modifier) {
+fun TransactionRow(
+    item: TransactionWithDetails,
+    modifier: Modifier = Modifier,
+    onShowInStatistics: (() -> Unit)? = null,
+) {
     val transaction = item.transaction
     val splits = item.orderedSplits()
     val transfer = transaction.type == TransactionType.TRANSFER
@@ -58,6 +73,25 @@ fun TransactionRow(item: TransactionWithDetails, modifier: Modifier = Modifier) 
                 AmountText(transaction.amount, color = colors.positive, showPlus = true)
             TransactionType.TRANSFER ->
                 AmountText(transaction.amount, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+
+    @Composable
+    fun markedAmount() {
+        when {
+            !transaction.excludedFromStatistics -> amount()
+            // With very large text the amount may need a line of its own beside the mark.
+            stacked -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                HiddenMark(onShowInStatistics)
+                amount()
+            }
+            else -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                HiddenMark(onShowInStatistics)
+                amount()
+            }
         }
     }
 
@@ -130,9 +164,29 @@ fun TransactionRow(item: TransactionWithDetails, modifier: Modifier = Modifier) 
                     }
                 }
             }
-            if (stacked) amount()
+            if (stacked) markedAmount()
         }
-        if (!stacked) amount()
+        if (!stacked) markedAmount()
+    }
+}
+
+@Composable
+private fun HiddenMark(onClick: (() -> Unit)?) {
+    val button = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Show in statistics", role = Role.Button, onClick = onClick)
+    }
+    Box(button, contentAlignment = Alignment.Center) {
+        Icon(
+            Icons.Outlined.VisibilityOff,
+            contentDescription = "Hidden from statistics",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

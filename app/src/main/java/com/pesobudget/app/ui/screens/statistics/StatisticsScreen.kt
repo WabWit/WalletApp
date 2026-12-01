@@ -11,12 +11,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -31,8 +39,10 @@ import com.pesobudget.app.domain.usecase.TrendGranularity
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.DateButton
 import com.pesobudget.app.ui.components.DropdownField
+import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.Formats
 import com.pesobudget.app.ui.components.LoadStateContent
+import com.pesobudget.app.ui.components.LocalShowMessage
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.WalletBalanceText
 import com.pesobudget.app.ui.components.appViewModel
@@ -54,12 +64,22 @@ private val PRESETS = listOf(
 private data class WalletChoice(val id: Long?, val name: String)
 
 @Composable
-fun StatisticsScreen() {
+fun StatisticsScreen(onEdit: (Long) -> Unit) {
     val viewModel = appViewModel { c, handle ->
-        StatisticsViewModel(handle, c.stats, c.wallets, c.time)
+        StatisticsViewModel(handle, c.stats, c.wallets, c.transactions, c.time)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     val formats = rememberFormats()
+    var showHidden by rememberSaveable { mutableStateOf(false) }
+
+    val showMessage = LocalShowMessage.current
+    LaunchedEffect(message) {
+        message?.let {
+            showMessage(it)
+            viewModel.messageShown()
+        }
+    }
 
     ScreenScaffold("Statistics") { padding ->
         LoadStateContent(state, viewModel::retry, Modifier.padding(padding)) { data ->
@@ -72,18 +92,44 @@ fun StatisticsScreen() {
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Filters(data, viewModel, formats)
-                Summary(data)
-                Categories(data)
-                SpendingTrend(data, formats)
+                Filters(data, viewModel, formats) { showHidden = true }
+                if (data.statistics.everythingHidden) {
+                    // Empty charts would look like a period with nothing recorded in it.
+                    EverythingHidden { showHidden = true }
+                    Summary(data, periodTotals = false)
+                } else {
+                    Summary(data)
+                    Categories(data)
+                    SpendingTrend(data, formats)
+                }
                 Balances(data)
+            }
+            if (showHidden && data.hidden.isNotEmpty()) {
+                HiddenSheet(
+                    items = data.hidden,
+                    formats = formats,
+                    onShow = { id ->
+                        showHidden = false
+                        viewModel.showInStatistics(id)
+                    },
+                    onEdit = { id ->
+                        showHidden = false
+                        onEdit(id)
+                    },
+                    onDismiss = { showHidden = false },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Filters(data: StatisticsUiState, viewModel: StatisticsViewModel, formats: Formats) {
+private fun Filters(
+    data: StatisticsUiState,
+    viewModel: StatisticsViewModel,
+    formats: Formats,
+    onShowHidden: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (preset in PRESETS) {
@@ -116,6 +162,17 @@ private fun Filters(data: StatisticsUiState, viewModel: StatisticsViewModel, for
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val hidden = data.statistics.hiddenCount
+        if (hidden > 0) {
+            AssistChip(
+                onClick = onShowHidden,
+                label = { Text("$hidden hidden") },
+                leadingIcon = {
+                    Icon(Icons.Outlined.VisibilityOff, contentDescription = null)
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
         if (data.wallets.isNotEmpty()) {
             val choices = listOf(WalletChoice(null, "All wallets")) + data.walletChoices.map {
                 val suffix = if (it.wallet.isArchived) " (archived)" else ""
@@ -134,8 +191,28 @@ private fun Filters(data: StatisticsUiState, viewModel: StatisticsViewModel, for
 }
 
 @Composable
-private fun Summary(data: StatisticsUiState) {
+private fun EverythingHidden(onShowHidden: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        EmptyState(
+            icon = Icons.Outlined.VisibilityOff,
+            title = "Everything in this period is hidden",
+            message = "Its income and expenses are hidden from statistics, " +
+                "so there is nothing to total or chart.",
+            actionLabel = "Show hidden",
+            onAction = onShowHidden,
+        )
+    }
+}
+
+/**
+ * The period's totals. Without [periodTotals] only the figures hiding cannot remove are
+ * listed, and the card is left out if there are none.
+ */
+@Composable
+private fun Summary(data: StatisticsUiState, periodTotals: Boolean = true) {
     val totals = data.statistics.totals
+    val fees = periodTotals || totals.fees > 0
+    if (!fees && !data.balances.hasDebtWallet) return
     val colors = LocalStatusColors.current
     ChartCard("Summary") {
         @Composable
@@ -151,19 +228,23 @@ private fun Summary(data: StatisticsUiState) {
             }
         }
         val plain = MaterialTheme.colorScheme.onSurface
-        line("Income", totals.income, "income", colors.positive)
-        line("Expense", totals.expense, "expense", colors.negative)
-        line("Net", totals.net, "net", if (totals.net < 0) colors.negative else plain)
-        line("Transfer fees", totals.fees, "fees", plain)
+        if (periodTotals) {
+            line("Income", totals.income, "income", colors.positive)
+            line("Expense", totals.expense, "expense", colors.negative)
+            line("Net", totals.net, "net", if (totals.net < 0) colors.negative else plain)
+        }
+        if (fees) line("Transfer fees", totals.fees, "fees", plain)
         if (data.balances.hasDebtWallet) {
             val debt = data.balances.totalDebt
             line("Total debt now", debt, "stats_debt", if (debt > 0) colors.liability else plain)
         }
-        Text(
-            "Transfer fees are tracked separately and are not part of expense or budgets.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (fees) {
+            Text(
+                "Transfer fees are tracked separately and are not part of expense or budgets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

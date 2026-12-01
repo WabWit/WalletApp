@@ -27,3 +27,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         )
     }
 }
+
+/** Adds the "hide from statistics" flag. Existing transactions stay visible. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `transactions` " +
+                "ADD COLUMN `excludedFromStatistics` INTEGER NOT NULL DEFAULT 0",
+        )
+    }
+}

@@ -37,6 +37,10 @@ fun CappedFontScale(max: Float = 1.3f, content: @Composable () -> Unit) {
 /** Shows a short message in the app's snackbar. */
 val LocalShowMessage = staticCompositionLocalOf<(String) -> Unit> { {} }
 
+/** Shows a snackbar that offers to undo the change just made. */
+val LocalOfferUndo =
+    staticCompositionLocalOf<(message: String, undo: suspend () -> Unit) -> Unit> { { _, _ -> } }
+
 @Composable
 fun ScreenScaffold(
     title: String,

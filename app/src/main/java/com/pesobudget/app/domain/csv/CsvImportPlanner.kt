@@ -22,18 +22,31 @@ object CsvImportPlanner {
     /**
      * Rows to add in Merge mode. Matching is by multiset: if a transaction exists twice and
      * the file holds it three times, one is added.
+     *
+     * Being hidden from statistics does not make a different transaction, so an older file
+     * cannot duplicate a hidden one. Rows that also agree on that flag are paired first.
      */
     fun newForMerge(
         existing: List<CsvTransaction>,
         incoming: List<CsvTransaction>,
     ): List<CsvTransaction> {
+        val sameFlag = existing.groupingBy { it.identity() to it.excludedFromStatistics }
+            .eachCount().toMutableMap()
         val remaining = existing.groupingBy { it.identity() }.eachCount().toMutableMap()
-        return incoming.filter { transaction ->
-            val key = transaction.identity()
-            val count = remaining[key] ?: 0
-            if (count > 0) remaining[key] = count - 1
-            count == 0
-        }
+        return incoming
+            .filterNot {
+                val matched = sameFlag.take(it.identity() to it.excludedFromStatistics)
+                if (matched) remaining.take(it.identity())
+                matched
+            }
+            .filterNot { remaining.take(it.identity()) }
+    }
+
+    /** Uses up one of [key], if any is left. */
+    private fun <K> MutableMap<K, Int>.take(key: K): Boolean {
+        val count = this[key] ?: 0
+        if (count > 0) this[key] = count - 1
+        return count > 0
     }
 
     fun missingReferences(

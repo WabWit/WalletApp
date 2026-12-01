@@ -20,6 +20,7 @@ data class CsvTransaction(
     val feePayer: FeePayer = FeePayer.SOURCE,
     val note: String? = null,
     val splits: List<CsvSplit> = emptyList(),
+    val excludedFromStatistics: Boolean = false,
 )
 
 /** [line] is the 1-based line in the file where the offending row starts. */

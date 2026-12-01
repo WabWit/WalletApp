@@ -8,6 +8,7 @@ import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.money.Money
 import kotlinx.parcelize.Parcelize
@@ -43,6 +44,8 @@ data class TransactionForm(
     val splits: List<SplitForm> = listOf(SplitForm(0)),
     val attachments: List<AttachmentForm> = emptyList(),
     val nextKey: Int = 1,
+    /** Kept while Transfer is selected, but a transfer is never saved with it. */
+    val excludedFromStatistics: Boolean = false,
 ) : Parcelable {
 
     fun toDraft(): TransactionDraft {
@@ -62,6 +65,7 @@ data class TransactionForm(
             feePayer = feePayer,
             note = note,
             splits = drafts,
+            excludedFromStatistics = excludedFromStatistics && type.canBeHidden,
         )
     }
 
@@ -146,6 +150,7 @@ data class TransactionForm(
                     .sortedWith(compareBy({ it.createdAt }, { it.id }))
                     .map { AttachmentForm(it.id, it.localPath, it.mimeType) },
                 nextKey = maxOf(splits.size, 1),
+                excludedFromStatistics = t.excludedFromStatistics,
             )
         }
     }

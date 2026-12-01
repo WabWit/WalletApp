@@ -4,19 +4,25 @@ import android.os.Parcelable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.repository.Statistics
 import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.data.repository.TimeSource
+import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.data.repository.WalletWithBalance
 import com.pesobudget.app.data.repository.summary
+import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
 import com.pesobudget.app.ui.components.Loader
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import java.time.LocalDate
 import java.time.temporal.WeekFields
@@ -44,6 +50,8 @@ data class StatisticsUiState(
     val statistics: Statistics,
     /** Every wallet, archived included. */
     val wallets: List<WalletWithBalance>,
+    /** The transactions hidden from [statistics] in this range and wallet, newest first. */
+    val hidden: List<TransactionWithDetails> = emptyList(),
 ) {
     val selectedWallet: WalletWithBalance? = wallets.find { it.wallet.id == filter.walletId }
 
@@ -65,6 +73,7 @@ class StatisticsViewModel(
     private val handle: SavedStateHandle,
     private val stats: StatsRepository,
     private val wallets: WalletRepository,
+    private val transactions: TransactionRepository,
     private val time: TimeSource,
 ) : ViewModel() {
     private val filter = handle.getStateFlow(FILTER, StatsFilter())
@@ -77,14 +86,29 @@ class StatisticsViewModel(
                 combine(
                     stats.observe(range, today.zone, current.walletId),
                     wallets.observeAll(),
-                ) { statistics, walletList ->
-                    StatisticsUiState(current, range, statistics, walletList)
+                    stats.hidden(range, today.zone, current.walletId),
+                ) { statistics, walletList, hidden ->
+                    StatisticsUiState(current, range, statistics, walletList, hidden)
                 }
             }
     }
     val state = loader.state
 
+    private val mutableMessage = MutableStateFlow<String?>(null)
+    val message = mutableMessage.asStateFlow()
+
     fun retry() = loader.retry()
+
+    fun showInStatistics(id: Long) {
+        viewModelScope.launch {
+            val result = transactions.setExcludedFromStatistics(id, false)
+            if (result is Outcome.Failure) mutableMessage.value = result.error.message
+        }
+    }
+
+    fun messageShown() {
+        mutableMessage.value = null
+    }
 
     fun setPreset(preset: RangePreset) {
         val current = filter.value

@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.ui.components.LocalAppContainer
+import com.pesobudget.app.ui.components.LocalOfferUndo
 import com.pesobudget.app.ui.components.LocalShowMessage
 import kotlinx.coroutines.launch
 
@@ -34,6 +35,21 @@ fun MainScreen() {
     val showMessage: (String) -> Unit = remember {
         { message: String ->
             scope.launch { snackbar.showSnackbar(message, withDismissAction = true) }
+            Unit
+        }
+    }
+
+    val offerUndo: (String, suspend () -> Unit) -> Unit = remember {
+        { message: String, undo: suspend () -> Unit ->
+            scope.launch {
+                val result = snackbar.showSnackbar(
+                    message = message,
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) undo()
+            }
             Unit
         }
     }
@@ -61,7 +77,10 @@ fun MainScreen() {
     val route = entry?.destination?.route
     val tab = if (route == null) Tab.DASHBOARD else Tab.entries.find { it.route == route }
 
-    CompositionLocalProvider(LocalShowMessage provides showMessage) {
+    CompositionLocalProvider(
+        LocalShowMessage provides showMessage,
+        LocalOfferUndo provides offerUndo,
+    ) {
         Scaffold(
             // Each screen handles its own top insets; the bar handles the bottom ones.
             contentWindowInsets = WindowInsets(0, 0, 0, 0),

@@ -111,6 +111,12 @@ class HistoryViewModel(
     private val mutableMessage = MutableStateFlow<String?>(null)
     val message = mutableMessage.asStateFlow()
     private val deleting = mutableSetOf<Long>()
+    private val showing = mutableSetOf<Long>()
+
+    private val mutableShown = MutableStateFlow<Long?>(null)
+
+    /** A transaction just shown in statistics again, for which undo is still to be offered. */
+    val shown = mutableShown.asStateFlow()
 
     fun edit(change: (FilterForm) -> FilterForm) {
         handle[FORM] = change(form.value)
@@ -123,6 +129,27 @@ class HistoryViewModel(
             if (result is Outcome.Failure) mutableMessage.value = result.error.message
             deleting.remove(id)
         }
+    }
+
+    fun showInStatistics(id: Long) {
+        if (!showing.add(id)) return
+        viewModelScope.launch {
+            when (val result = transactions.setExcludedFromStatistics(id, false)) {
+                is Outcome.Success -> mutableShown.value = id
+                is Outcome.Failure -> mutableMessage.value = result.error.message
+            }
+            showing.remove(id)
+        }
+    }
+
+    /** Undoes [showInStatistics]. */
+    suspend fun hideAgain(id: Long) {
+        val result = transactions.setExcludedFromStatistics(id, true)
+        if (result is Outcome.Failure) mutableMessage.value = result.error.message
+    }
+
+    fun shownHandled() {
+        mutableShown.value = null
     }
 
     fun messageShown() {
