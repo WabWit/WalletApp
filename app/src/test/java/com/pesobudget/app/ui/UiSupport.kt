@@ -118,6 +118,12 @@ object UiData {
             ).value()
         }
 
+    fun bucket(walletId: Long, name: String, amount: Long): Long =
+        runBlocking { container().buckets.create(walletId, name, amount).value() }
+
+    fun bucketAmounts(walletId: Long): List<Long> =
+        runBlocking { container().buckets.getForWallet(walletId).map { it.amount } }
+
     fun category(name: String, type: CategoryType = CategoryType.EXPENSE): Long = runBlocking {
         container().categories.create(
             CategoryInput(name, type, "category", IconCatalog.colors.last()),

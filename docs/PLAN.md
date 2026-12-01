@@ -121,7 +121,7 @@ Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit
 Rules and figures are described in [the README](../README.md#savings-buckets).
 
 - [x] A. Data model, balance maths and backup version 2
-- [ ] B. Screens and interactions (not started)
+- [x] B. Screens: bucket section and editor in the wallet editor, saved chip, picker figures, spend-into-savings confirmation, Dashboard line and warning, archive guard
 
 ## 7. Hide from statistics
 

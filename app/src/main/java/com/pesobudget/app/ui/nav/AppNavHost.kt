@@ -63,6 +63,8 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                     createBudget = { navController.navigate(Routes.budgetEdit()) },
                     editBudget = { navController.navigate(Routes.budgetEdit(it)) },
                     manageBudgets = { navController.navigate(Routes.BUDGETS) },
+                    openWallet = { navController.navigate(Routes.walletEdit(it)) },
+                    openWallets = { navController.navigate(Routes.WALLETS) },
                 ),
             )
         }

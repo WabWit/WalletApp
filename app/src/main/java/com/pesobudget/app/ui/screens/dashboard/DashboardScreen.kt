@@ -32,6 +32,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pesobudget.app.data.repository.WalletWithBalance
+import com.pesobudget.app.domain.money.BalanceSummary
+import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.BudgetCard
 import com.pesobudget.app.ui.components.EmptyState
@@ -49,6 +52,8 @@ data class DashboardActions(
     val createBudget: () -> Unit,
     val editBudget: (Long) -> Unit,
     val manageBudgets: () -> Unit,
+    val openWallet: (Long) -> Unit,
+    val openWallets: () -> Unit,
 )
 
 @Composable
@@ -69,6 +74,9 @@ fun DashboardScreen(actions: DashboardActions) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (data.hasWallets) {
+                    if (data.overspent.isNotEmpty()) {
+                        item(key = "overspent") { OverspentBanner(data.overspent, actions) }
+                    }
                     item(key = "balances") { Balances(data) }
                     item(key = "safe") { SafeToSpendCard(data) }
                 } else {
@@ -194,6 +202,68 @@ private fun Balances(data: DashboardUiState) {
                 )
             }
             Figure("Net worth", data.balances.netWorth, "net_worth")
+        }
+        savingsBreakdown(data.balances)?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("savings_breakdown"),
+            )
+        }
+    }
+}
+
+/**
+ * Where the savings figure comes from: `₱500.00 in savings wallets · ₱300.00 earmarked in
+ * wallets`. A part that is zero is left out, and so is the line when both are.
+ */
+internal fun savingsBreakdown(balances: BalanceSummary): String? =
+    listOfNotNull(
+        "${Money.format(balances.savingsWallets)} in savings wallets"
+            .takeIf { balances.savingsWallets != 0L },
+        "${Money.format(balances.earmarked)} earmarked in wallets"
+            .takeIf { balances.earmarked != 0L },
+    ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
+/** One warning for savings that have been spent; it opens the wallet, or the wallets. */
+@Composable
+private fun OverspentBanner(overspent: List<WalletWithBalance>, actions: DashboardActions) {
+    val first = overspent.first()
+    val message = if (overspent.size == 1) {
+        "You have spent ${Money.format(first.overdrawn)} of the money earmarked in " +
+            "${first.wallet.name}."
+    } else {
+        "You have spent money earmarked in ${first.wallet.name} and " +
+            "${overspent.size - 1} other ${if (overspent.size == 2) "wallet" else "wallets"}."
+    }
+    val open: () -> Unit = if (overspent.size == 1) {
+        { actions.openWallet(first.wallet.id) }
+    } else {
+        actions.openWallets
+    }
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardDefaults.shape)
+            .testTag("overspent_banner")
+            .clickable(
+                onClickLabel = if (overspent.size == 1) "Open wallet" else "Open wallets",
+                onClick = open,
+            ),
+    ) {
+        Column(
+            Modifier
+                .heightIn(min = 48.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Savings spent", style = MaterialTheme.typography.titleSmall)
+            Text(message)
         }
     }
 }
