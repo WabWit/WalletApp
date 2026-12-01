@@ -35,9 +35,6 @@ data class WalletWithBalance(
     /** The part of [earmarked] the balance still covers. */
     val saved: Long get() = Earmark.capped(wallet.type, balance, earmarked)
 
-    /** The balance without the saved part. */
-    val unsaved: Long get() = balance - saved
-
     /** How much earmarked money has been spent. */
     val overdrawn: Long get() = Earmark.overdrawn(wallet.type, balance, earmarked)
 }

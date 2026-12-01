@@ -81,7 +81,6 @@ class BucketsTest {
         assertEquals(2_000_000, row.balance)
         assertEquals(1_000_000, row.earmarked)
         assertEquals(1_000_000, row.saved)
-        assertEquals(1_000_000, row.unsaved)
         assertEquals(0, row.overdrawn)
         assertEquals(0, transactionCount())
 
