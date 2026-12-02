@@ -57,7 +57,7 @@ class BucketsUiTest {
         compose.onNodeWithTag("bucket_amount").performTextReplacement(amount)
     }
 
-    private fun saveBucket() = compose.tap("Save bucket")
+    private fun saveBucket() = compose.scrollAndTap("Save bucket")
 
     private fun save() = compose.onNodeWithTag("save").performClick()
 
@@ -167,7 +167,7 @@ class BucketsUiTest {
         compose.await(button("Emergency", substring = true))
         compose.onNode(button("Emergency", substring = true)).performScrollTo().performClick()
         compose.await(hasTestTag("bucket_amount"))
-        compose.tap("Delete bucket")
+        compose.scrollAndTap("Delete bucket")
         compose.awaitGone(hasTestTag("bucket_amount"))
         compose.awaitText("No savings buckets yet.")
         compose.awaitGone(button("Emergency", substring = true))
@@ -183,6 +183,8 @@ class BucketsUiTest {
 
     @Test
     fun spendingIntoSavingsAsksOnceThenRecords() {
+        // The first wallet is the one a new transaction starts with.
+        UiData.wallet("Bank", 0, WalletType.BANK)
         val cash = UiData.wallet("Cash", 100_000)
         val food = UiData.category("Food")
         UiData.bucket(cash, "Emergency", 60_000)
@@ -194,9 +196,7 @@ class BucketsUiTest {
         compose.await(hasTestTag("amount"))
         compose.onNodeWithTag("amount").performTextReplacement("200")
         // Available leads, the whole balance follows.
-        compose.scrollAndTap("Wallet")
-        compose.await(button("Cash · ₱100.00 available of ₱700.00"))
-        compose.onNode(button("Cash · ₱100.00 available of ₱700.00")).performClick()
+        compose.choose("Wallet", "Cash · ₱100.00 available of ₱700.00")
         compose.choose("Category", "Food")
         compose.onNodeWithTag("note").performScrollTo().performTextInput("Dinner")
         save()

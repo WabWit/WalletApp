@@ -6,17 +6,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -38,8 +41,7 @@ import com.pesobudget.app.ui.components.SectionHeader
 @Composable
 internal fun BucketSection(
     state: WalletEditUiState,
-    onAdd: () -> Unit,
-    onEdit: (SavingsBucketEntity) -> Unit,
+    actions: BucketActions,
 ) {
     if (!state.isEditing || state.isArchived) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -62,7 +64,7 @@ internal fun BucketSection(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clickable(onClickLabel = "Edit bucket") { onEdit(bucket) }
+                    .clickable(onClickLabel = "Edit bucket") { actions.edit(bucket) }
                     .padding(vertical = 4.dp),
             ) {
                 Text(bucket.name, style = MaterialTheme.typography.bodyLarge)
@@ -85,77 +87,104 @@ internal fun BucketSection(
                 )
             }
         }
-        OutlinedButton(
-            onClick = onAdd,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) { Text("Add bucket") }
+        val editor = state.editor
+        if (editor != null) {
+            BucketEditorCard(state, editor, actions)
+        } else {
+            OutlinedButton(
+                onClick = actions.add,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) { Text("Add bucket") }
+        }
     }
 }
 
-/** Adds or edits one bucket. The ceiling is shown above the amount it limits. */
+internal class BucketActions(
+    val add: () -> Unit,
+    val edit: (SavingsBucketEntity) -> Unit,
+    val change: (name: String, amount: String) -> Unit,
+    val save: () -> Unit,
+    val delete: () -> Unit,
+    val cancel: () -> Unit,
+)
+
+/**
+ * Adds or edits one bucket, in place where the "Add bucket" button was. The ceiling is shown
+ * above the amount it limits.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun BucketEditorDialog(
+private fun BucketEditorCard(
     state: WalletEditUiState,
     editor: BucketEditor,
-    onChange: (name: String, amount: String) -> Unit,
-    onSave: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
+    actions: BucketActions,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (editor.id == null) "Add bucket" else "Edit bucket") },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+    val inView = remember { BringIntoViewRequester() }
+    LaunchedEffect(editor.id) { inView.bringIntoView() }
+    Card(Modifier.fillMaxWidth().bringIntoViewRequester(inView)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (editor.id == null) "New savings bucket" else "Edit savings bucket",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Wallet balance: ${Money.format(state.balance)}",
+                modifier = Modifier.testTag("bucket_balance"),
+            )
+            Text(
+                "Earmarked in total: ${Money.format(state.earmarked)}",
+                modifier = Modifier.testTag("bucket_earmarked"),
+            )
+            OutlinedTextField(
+                value = editor.name,
+                onValueChange = { actions.change(it.take(MAX_NAME), editor.amount) },
+                label = { Text("Bucket name") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bucket_name"),
+            )
+            MoneyField(
+                value = editor.amount,
+                onValueChange = { actions.change(editor.name, it) },
+                label = "Amount",
+                modifier = Modifier.testTag("bucket_amount"),
+            )
+            editor.error?.let {
                 Text(
-                    "Wallet balance: ${Money.format(state.balance)}",
-                    modifier = Modifier.testTag("bucket_balance"),
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("bucket_error"),
                 )
-                Text(
-                    "Earmarked in total: ${Money.format(state.earmarked)}",
-                    modifier = Modifier.testTag("bucket_earmarked"),
-                )
-                OutlinedTextField(
-                    value = editor.name,
-                    onValueChange = { onChange(it.take(MAX_NAME), editor.amount) },
-                    label = { Text("Bucket name") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Next,
-                    ),
+            }
+            Button(
+                onClick = actions.save,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) { Text("Save bucket") }
+            OutlinedButton(
+                onClick = actions.cancel,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) { Text("Cancel") }
+            if (editor.id != null) {
+                TextButton(
+                    onClick = actions.delete,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("bucket_name"),
-                )
-                MoneyField(
-                    value = editor.amount,
-                    onValueChange = { onChange(editor.name, it) },
-                    label = "Amount",
-                    modifier = Modifier.testTag("bucket_amount"),
-                )
-                editor.error?.let {
-                    Text(
-                        it,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("bucket_error"),
-                    )
-                }
-                if (editor.id != null) {
-                    TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.Start)) {
-                        Text("Delete bucket", color = MaterialTheme.colorScheme.error)
-                    }
-                }
+                        .heightIn(min = 48.dp),
+                ) { Text("Delete bucket", color = MaterialTheme.colorScheme.error) }
             }
-        },
-        confirmButton = { TextButton(onClick = onSave) { Text("Save bucket") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 private const val MAX_NAME = BucketRules.MAX_NAME_LENGTH

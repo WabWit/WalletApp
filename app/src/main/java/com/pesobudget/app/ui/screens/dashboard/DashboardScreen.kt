@@ -74,10 +74,9 @@ fun DashboardScreen(actions: DashboardActions) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (data.hasWallets) {
-                    if (data.overspent.isNotEmpty()) {
-                        item(key = "overspent") { OverspentBanner(data.overspent, actions) }
-                    }
-                    item(key = "balances") { Balances(data) }
+                    // The banner is part of this item: a separate one inserted above would
+                    // leave the list scrolled past it.
+                    item(key = "balances") { Balances(data, actions) }
                     item(key = "safe") { SafeToSpendCard(data) }
                 } else {
                     item(key = "setup") {
@@ -175,13 +174,14 @@ fun DashboardScreen(actions: DashboardActions) {
 }
 
 @Composable
-private fun Balances(data: DashboardUiState) {
+private fun Balances(data: DashboardUiState, actions: DashboardActions) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (data.overspent.isNotEmpty()) OverspentBanner(data.overspent, actions)
         Column(Modifier.semantics(mergeDescendants = true) {}) {
             Text("Available balance", style = MaterialTheme.typography.titleMedium)
             AmountText(

@@ -64,7 +64,17 @@ fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) 
                 balanceEnabled = !state.isArchived,
                 isNew = !state.isEditing,
             )
-            BucketSection(state, viewModel::addBucket, viewModel::editBucket)
+            BucketSection(
+                state,
+                BucketActions(
+                    add = viewModel::addBucket,
+                    edit = viewModel::editBucket,
+                    change = viewModel::changeBucket,
+                    save = viewModel::saveBucket,
+                    delete = viewModel::deleteBucket,
+                    cancel = viewModel::closeBucketEditor,
+                ),
+            )
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 onClick = viewModel::save,
@@ -80,16 +90,6 @@ fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) 
                         .heightIn(min = 48.dp),
                 ) { Text(if (state.isArchived) "Unarchive wallet" else "Archive wallet") }
             }
-        }
-        state.editor?.let {
-            BucketEditorDialog(
-                state = state,
-                editor = it,
-                onChange = viewModel::changeBucket,
-                onSave = viewModel::saveBucket,
-                onDelete = viewModel::deleteBucket,
-                onDismiss = viewModel::closeBucketEditor,
-            )
         }
         state.blocked?.let { ArchiveBlockedDialog(it, onTransfer, viewModel::dismissBlocked) }
     }
