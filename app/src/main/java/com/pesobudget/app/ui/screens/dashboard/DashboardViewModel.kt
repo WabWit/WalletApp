@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.repository.BudgetRepository
 import com.pesobudget.app.data.repository.BudgetStatus
+import com.pesobudget.app.data.repository.PreferencesRepository
 import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.data.repository.WalletWithBalance
@@ -13,10 +14,13 @@ import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.domain.usecase.SafeToSpend
 import com.pesobudget.app.ui.components.Loader
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 data class DashboardUiState(
-    /** False when there is no wallet that is not archived. */
-    val hasWallets: Boolean,
+    /** Whether the dashboard leaves out everything but what is to hand. */
+    val compact: Boolean,
+    /** The wallets that are not archived, in the order of the wallet list. */
+    val wallets: List<WalletWithBalance>,
     val balances: BalanceSummary,
     val safeToSpend: Long,
     val activeBudgets: List<BudgetStatus>,
@@ -24,23 +28,29 @@ data class DashboardUiState(
     val recent: List<TransactionWithDetails>,
     /** Wallets, not archived, whose savings buckets are no longer covered by the balance. */
     val overspent: List<WalletWithBalance> = emptyList(),
-)
+) {
+    /** False when there is no wallet that is not archived. */
+    val hasWallets: Boolean get() = wallets.isNotEmpty()
+}
 
 class DashboardViewModel(
     wallets: WalletRepository,
     budgets: BudgetRepository,
     transactions: TransactionRepository,
+    private val preferences: PreferencesRepository,
 ) : ViewModel() {
     private val loader = Loader(viewModelScope) {
         combine(
             wallets.observeAll(),
             budgets.observeStatuses(),
             transactions.observeRecent(RECENT),
-        ) { walletList, statuses, recent ->
+            preferences.dashboardCompact,
+        ) { walletList, statuses, recent, compact ->
             val balances = walletList.summary()
             val active = statuses.filter { it.budget.isActive }
             DashboardUiState(
-                hasWallets = walletList.any { !it.wallet.isArchived },
+                compact = compact,
+                wallets = walletList.filterNot { it.wallet.isArchived },
                 balances = balances,
                 safeToSpend = SafeToSpend.calculate(
                     balances.available,
@@ -56,6 +66,10 @@ class DashboardViewModel(
     val state = loader.state
 
     fun retry() = loader.retry()
+
+    fun setCompact(compact: Boolean) {
+        viewModelScope.launch { preferences.setDashboardCompact(compact) }
+    }
 
     private companion object {
         const val RECENT = 5

@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +43,7 @@ import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.BudgetCard
 import com.pesobudget.app.ui.components.EmptyState
+import com.pesobudget.app.ui.components.LoadState
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.TransactionRow
@@ -59,11 +65,19 @@ data class DashboardActions(
 @Composable
 fun DashboardScreen(actions: DashboardActions) {
     val viewModel = appViewModel { c, _ ->
-        DashboardViewModel(c.wallets, c.budgets, c.transactions)
+        DashboardViewModel(c.wallets, c.budgets, c.transactions, c.preferences)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    ScreenScaffold("Dashboard") { padding ->
+    ScreenScaffold(
+        title = "Dashboard",
+        actions = {
+            // Not shown until the setting has been read, so it never flashes the wrong way.
+            (state as? LoadState.Ready)?.let {
+                CompactToggle(it.data.compact, viewModel::setCompact)
+            }
+        },
+    ) { padding ->
         LoadStateContent(state, viewModel::retry, Modifier.padding(padding)) { data ->
             LazyColumn(
                 modifier = Modifier
@@ -74,10 +88,17 @@ fun DashboardScreen(actions: DashboardActions) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (data.hasWallets) {
-                    // The banner is part of this item: a separate one inserted above would
-                    // leave the list scrolled past it.
-                    item(key = "balances") { Balances(data, actions) }
-                    item(key = "safe") { SafeToSpendCard(data) }
+                    // The warning is part of this item: a separate one inserted above would
+                    // leave the list scrolled past it. It shows however compact the
+                    // dashboard is.
+                    item(key = "balances") { Available(data, actions) }
+                    item(key = "wallets") {
+                        WalletStrip(data.wallets, actions.openWallet, actions.openWallets)
+                    }
+                    if (!data.compact) {
+                        item(key = "figures") { Figures(data) }
+                        item(key = "safe") { SafeToSpendCard(data) }
+                    }
                 } else {
                     item(key = "setup") {
                         PromptCard {
@@ -93,49 +114,7 @@ fun DashboardScreen(actions: DashboardActions) {
                     }
                 }
 
-                item(key = "budget_header") {
-                    SectionTitle(
-                        "Budgets",
-                        action = "Manage".takeIf { data.hasAnyBudget },
-                        onAction = actions.manageBudgets,
-                    )
-                }
-                if (data.activeBudgets.isEmpty()) {
-                    item(key = "no_budgets") {
-                        PromptCard {
-                            EmptyState(
-                                icon = Icons.Outlined.PieChart,
-                                title = if (data.hasAnyBudget) {
-                                    "No active budgets"
-                                } else {
-                                    "No budgets yet"
-                                },
-                                message = "Limit spending in a category and track it here.",
-                                actionLabel = if (data.hasAnyBudget) {
-                                    "Manage budgets"
-                                } else {
-                                    "Create budget"
-                                },
-                                onAction = if (data.hasAnyBudget) {
-                                    actions.manageBudgets
-                                } else {
-                                    actions.createBudget
-                                },
-                            )
-                        }
-                    }
-                } else {
-                    items(data.activeBudgets, key = { "b${it.budget.id}" }) { status ->
-                        BudgetCard(
-                            status,
-                            Modifier
-                                .clip(CardDefaults.shape)
-                                .clickable(onClickLabel = "Edit budget") {
-                                    actions.editBudget(status.budget.id)
-                                },
-                        )
-                    }
-                }
+                if (!data.compact) budgets(data, actions)
 
                 item(key = "recent_header") {
                     SectionTitle(
@@ -173,12 +152,73 @@ fun DashboardScreen(actions: DashboardActions) {
     }
 }
 
+private fun LazyListScope.budgets(data: DashboardUiState, actions: DashboardActions) {
+    item(key = "budget_header") {
+        SectionTitle(
+            "Budgets",
+            action = "Manage".takeIf { data.hasAnyBudget },
+            onAction = actions.manageBudgets,
+        )
+    }
+    if (data.activeBudgets.isEmpty()) {
+        item(key = "no_budgets") {
+            PromptCard {
+                EmptyState(
+                    icon = Icons.Outlined.PieChart,
+                    title = if (data.hasAnyBudget) {
+                        "No active budgets"
+                    } else {
+                        "No budgets yet"
+                    },
+                    message = "Limit spending in a category and track it here.",
+                    actionLabel = if (data.hasAnyBudget) {
+                        "Manage budgets"
+                    } else {
+                        "Create budget"
+                    },
+                    onAction = if (data.hasAnyBudget) {
+                        actions.manageBudgets
+                    } else {
+                        actions.createBudget
+                    },
+                )
+            }
+        }
+    } else {
+        items(data.activeBudgets, key = { "b${it.budget.id}" }) { status ->
+            BudgetCard(
+                status,
+                Modifier
+                    .clip(CardDefaults.shape)
+                    .clickable(onClickLabel = "Edit budget") {
+                        actions.editBudget(status.budget.id)
+                    },
+            )
+        }
+    }
+}
+
 @Composable
-private fun Balances(data: DashboardUiState, actions: DashboardActions) {
+private fun CompactToggle(compact: Boolean, onChange: (Boolean) -> Unit) {
+    IconButton(onClick = { onChange(!compact) }) {
+        Icon(
+            if (compact) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            contentDescription = if (compact) {
+                "Show dashboard details"
+            } else {
+                "Hide dashboard details"
+            },
+        )
+    }
+}
+
+/** What is to hand: the warning about spent savings, if any, and the available balance. */
+@Composable
+private fun Available(data: DashboardUiState, actions: DashboardActions) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (data.overspent.isNotEmpty()) OverspentBanner(data.overspent, actions)
@@ -190,7 +230,22 @@ private fun Balances(data: DashboardUiState, actions: DashboardActions) {
                 modifier = Modifier.testTag("available"),
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    }
+}
+
+/** The totals behind the available balance, and where the savings figure comes from. */
+@Composable
+private fun Figures(data: DashboardUiState) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Figure("Savings", data.balances.savings, "savings")
             if (data.balances.hasDebtWallet) {
                 val debt = data.balances.totalDebt

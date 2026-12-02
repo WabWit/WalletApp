@@ -44,7 +44,7 @@ private val entries = listOf(
         Icons.Outlined.PieChart,
     ),
     SettingsEntry(
-        Routes.APPEARANCE, "Appearance", "Dark, light or follow the system",
+        Routes.APPEARANCE, "Appearance", "Theme and compact dashboard",
         Icons.Outlined.DarkMode,
     ),
     SettingsEntry(
