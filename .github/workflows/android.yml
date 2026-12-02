@@ -41,6 +41,17 @@ jobs:
           if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
           ./gradlew $tasks --stacktrace 2>&1 | tee build.log
 
+      - name: Report dashboard tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*Dashboard*Test*.xml")):
+              for case in ET.parse(f).getroot().iter("testcase"):
+                  bad = case.find("failure") is not None or case.find("error") is not None
+                  print("CASE", "FAIL" if bad else "PASS", case.get("classname").split(".")[-1] + "." + case.get("name"))
+          PY
+
       - name: Remove signing files
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"
