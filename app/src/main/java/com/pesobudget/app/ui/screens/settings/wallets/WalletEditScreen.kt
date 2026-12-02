@@ -29,7 +29,7 @@ import com.pesobudget.app.ui.components.walletBalanceLabel
 
 @Composable
 fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) {
-    val viewModel = appViewModel { c, handle -> WalletEditViewModel(handle, c.wallets) }
+    val viewModel = appViewModel { c, handle -> WalletEditViewModel(handle, c.wallets, c.buckets) }
     val state by viewModel.state.collectImmediately()
     LaunchedEffect(state.done) { if (state.done) onBack() }
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -63,6 +63,17 @@ fun WalletEditScreen(onBack: () -> Unit, onTransfer: (ZeroingTransfer) -> Unit) 
                 viewModel::setForm,
                 balanceEnabled = !state.isArchived,
                 isNew = !state.isEditing,
+            )
+            BucketSection(
+                state,
+                BucketActions(
+                    add = viewModel::addBucket,
+                    edit = viewModel::editBucket,
+                    change = viewModel::changeBucket,
+                    save = viewModel::saveBucket,
+                    delete = viewModel::deleteBucket,
+                    cancel = viewModel::closeBucketEditor,
+                ),
             )
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(

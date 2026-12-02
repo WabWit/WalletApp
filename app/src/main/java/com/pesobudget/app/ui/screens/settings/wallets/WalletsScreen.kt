@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -26,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +47,12 @@ import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
 import com.pesobudget.app.ui.components.LoadStateContent
+import com.pesobudget.app.ui.components.SavedChip
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.WalletBalanceText
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.label
+import com.pesobudget.app.ui.components.savedLabel
 import com.pesobudget.app.ui.theme.LocalStatusColors
 
 @Composable
@@ -134,6 +138,7 @@ fun WalletsScreen(
             data.blocked?.let {
                 ArchiveBlockedDialog(it, onTransfer, viewModel::dismissBlocked)
             }
+            data.notice?.let { NoticeDialog(it, viewModel::dismissNotice) }
         }
     }
 }
@@ -187,6 +192,7 @@ private fun WalletRow(
                 item.balance,
                 style = MaterialTheme.typography.titleMedium,
             )
+            savedLabel(item)?.let { SavedChip(it) }
         }
         Box {
             IconButton(onClick = { menu = true }) {
@@ -215,4 +221,15 @@ private fun WalletRow(
             }
         }
     }
+}
+
+/** Why a wallet cannot be archived, when that is not about its balance. */
+@Composable
+private fun NoticeDialog(message: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Can’t archive yet") },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    )
 }

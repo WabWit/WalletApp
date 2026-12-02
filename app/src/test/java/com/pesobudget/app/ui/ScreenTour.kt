@@ -32,6 +32,8 @@ fun populateForTour() {
     // One hidden expense, so the lists, Statistics and its sheet have it to show.
     UiData.expense(bank, bills, 250_000, hidden = true)
     UiData.expense(bank, salary, 4_500_000, type = TransactionType.INCOME)
+    // A savings bucket, so the wallet list, wallet editor and Dashboard show it.
+    UiData.bucket(cash, "Emergency", 20_000)
     UiData.transfer(bank, savings, 100_000, fee = 1_500)
     UiData.finishOnboarding()
 }
@@ -111,6 +113,15 @@ fun ComposeTestRule.tourEveryScreen(check: (screen: String) -> Unit) {
     awaitText("Edit wallet")
     await(button("Save wallet"))
     check("Wallet editor")
+    await(button("Emergency", substring = true))
+    onNode(button("Emergency", substring = true)).performScrollTo()
+    check("Wallet editor, buckets")
+    onNode(button("Emergency", substring = true)).performClick()
+    await(hasTestTag("bucket_amount"))
+    onNodeWithTag("bucket_amount").performScrollTo()
+    check("Bucket editor")
+    scrollAndTap("Cancel")
+    awaitGone(hasTestTag("bucket_amount"))
     onNode(button("Archive wallet")).performScrollTo()
     check("Wallet editor, lower")
     tapDescribed("Back")

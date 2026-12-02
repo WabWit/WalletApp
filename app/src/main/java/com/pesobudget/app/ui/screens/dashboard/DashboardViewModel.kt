@@ -7,6 +7,7 @@ import com.pesobudget.app.data.repository.BudgetRepository
 import com.pesobudget.app.data.repository.BudgetStatus
 import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
+import com.pesobudget.app.data.repository.WalletWithBalance
 import com.pesobudget.app.data.repository.summary
 import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.domain.usecase.SafeToSpend
@@ -21,6 +22,8 @@ data class DashboardUiState(
     val activeBudgets: List<BudgetStatus>,
     val hasAnyBudget: Boolean,
     val recent: List<TransactionWithDetails>,
+    /** Wallets, not archived, whose savings buckets are no longer covered by the balance. */
+    val overspent: List<WalletWithBalance> = emptyList(),
 )
 
 class DashboardViewModel(
@@ -46,6 +49,7 @@ class DashboardViewModel(
                 activeBudgets = active,
                 hasAnyBudget = statuses.isNotEmpty(),
                 recent = recent,
+                overspent = walletList.filter { !it.wallet.isArchived && it.overdrawn > 0 },
             )
         }
     }

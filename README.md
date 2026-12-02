@@ -183,7 +183,25 @@ initial balance
 
 A savings bucket is a named reservation of part of one wallet. It moves no money, has no
 transaction and never appears in history. A savings *wallet* is different: a separate real
-account. **No screen creates buckets yet**; the data, rules and totals are in place.
+account.
+
+Buckets are managed in **Settings → Wallets → Edit**, in the *Savings buckets* section: it
+lists the wallet's buckets and what is still available, and *Add bucket* (or tapping a
+bucket) opens an editor with a name, an amount, *Save bucket* and, for an existing one,
+*Delete bucket*. The editor shows the wallet's balance and the total already earmarked above
+the amount. Savings and debt wallets show no such section.
+
+- The wallet list shows a `₱X saved` chip on a wallet that has buckets.
+- In the transaction form's wallet pickers a wallet with buckets reads
+  `Bank · ₱10,000.00 available of ₱20,000.00`.
+- Saving an expense or an outgoing transfer that would spend saved money first asks
+  `This will spend ₱X of your saved money. Continue?`, once; editing it later does not ask
+  again.
+- The Dashboard's Savings figure has a line under it, `₱Y in savings wallets · ₱Z earmarked
+  in wallets` (a part that is zero is left out). While a wallet's buckets are no longer
+  covered by its balance, one warning at the top opens that wallet, or the wallet list when
+  there are several.
+- A wallet with buckets cannot be archived: `Clear this wallet's savings buckets first.`
 
 For a non-archived wallet with a derived balance `raw` and buckets adding up to `earmarked`:
 
