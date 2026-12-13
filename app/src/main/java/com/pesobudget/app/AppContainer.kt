@@ -12,7 +12,6 @@ import com.pesobudget.app.data.repository.CsvRepository
 import com.pesobudget.app.data.repository.DeletionManager
 import com.pesobudget.app.data.repository.Documents
 import com.pesobudget.app.data.repository.PreferencesRepository
-import com.pesobudget.app.data.repository.SavingsBucketRepository
 import com.pesobudget.app.data.repository.SetupRepository
 import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.data.repository.TimeSource
@@ -41,7 +40,6 @@ class AppContainer(context: Context) {
         )
     }
     val wallets by lazy { WalletRepository(database, time) }
-    val buckets by lazy { SavingsBucketRepository(database, time) }
     val categories by lazy { CategoryRepository(database) }
     val transactions by lazy { TransactionRepository(database, attachments, time) }
     val budgets by lazy { BudgetRepository(database, time) }

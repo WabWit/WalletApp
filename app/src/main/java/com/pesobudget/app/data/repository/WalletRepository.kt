@@ -9,7 +9,6 @@ import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.BalanceSummary
-import com.pesobudget.app.domain.money.Earmark
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.WalletBalance
 import com.pesobudget.app.domain.money.WalletStanding
@@ -29,18 +28,10 @@ data class WalletInput(
 data class WalletWithBalance(
     val wallet: WalletEntity,
     val balance: Long,
-    /** The sum of the wallet's savings buckets. */
-    val earmarked: Long = 0,
-) {
-    /** The part of [earmarked] the balance still covers. */
-    val saved: Long get() = Earmark.capped(wallet.type, balance, earmarked)
-
-    /** How much earmarked money has been spent. */
-    val overdrawn: Long get() = Earmark.overdrawn(wallet.type, balance, earmarked)
-}
+)
 
 fun List<WalletWithBalance>.summary(): BalanceSummary = BalanceSummary.of(
-    map { WalletStanding(it.wallet.type, it.wallet.isArchived, it.balance, it.earmarked) },
+    map { WalletStanding(it.wallet.type, it.wallet.isArchived, it.balance) },
 )
 
 class WalletRepository(private val db: AppDatabase, private val time: TimeSource) {
@@ -77,9 +68,6 @@ class WalletRepository(private val db: AppDatabase, private val time: TimeSource
             ?: return@withTransaction invalid("This wallet no longer exists.")
         val name = NameRules.normalize(input.name)
         validate(name, input.initialBalance, ownId = id)?.let { return@withTransaction it }
-        if (!Earmark.mayHold(input.type) && db.savingsBucketDao().getForWallet(id).isNotEmpty()) {
-            return@withTransaction Outcome.Failure(AppError.WalletHasBuckets)
-        }
         if (existing.isArchived && existing.initialBalance != input.initialBalance) {
             return@withTransaction Outcome.Failure(AppError.ArchivedWallet(existing.name))
         }
@@ -95,12 +83,10 @@ class WalletRepository(private val db: AppDatabase, private val time: TimeSource
         Outcome.Success(id)
     }
 
-    /** Refused while savings buckets exist, and unless the derived balance is exactly zero. */
+    /** Refused unless the derived balance is exactly zero. */
     suspend fun archive(id: Long): Outcome<Unit> = db.withTransaction {
         val wallet = get(id) ?: return@withTransaction invalid("This wallet no longer exists.")
-        if (wallet.earmarked > 0) {
-            Outcome.Failure(AppError.WalletHasBuckets)
-        } else if (!WalletBalance.canArchive(wallet.balance)) {
+        if (!WalletBalance.canArchive(wallet.balance)) {
             Outcome.Failure(AppError.BalanceNotZero(wallet.balance))
         } else {
             dao.setArchived(id, true)
@@ -128,5 +114,5 @@ class WalletRepository(private val db: AppDatabase, private val time: TimeSource
     private fun invalid(message: String) = Outcome.Failure(AppError.Invalid(message))
 
     private fun WalletWithTotals.withBalance() =
-        WalletWithBalance(wallet, derivedBalance(), earmarked)
+        WalletWithBalance(wallet, derivedBalance())
 }

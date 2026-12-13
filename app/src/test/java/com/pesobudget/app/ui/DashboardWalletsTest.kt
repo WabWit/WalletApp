@@ -96,22 +96,20 @@ class DashboardWalletsTest {
     @Test
     @Config(qualifiers = WIDE)
     fun chipLabelMatchesWalletType() {
-        val cash = UiData.wallet("Cash", 100_000)
+        UiData.wallet("Cash", 100_000)
         UiData.wallet("Bank", 50_000, WalletType.BANK)
         UiData.wallet("Ipon", 70_000, WalletType.SAVINGS)
         UiData.wallet("Utang", -300_000, WalletType.DEBT)
-        UiData.bucket(cash, "Emergency", 20_000)
         UiData.finishOnboarding()
         compose.await(seeAll)
         val saved = hasText("saved", substring = true)
 
-        // Ordinary with savings buckets: the whole balance, and how much of it is saved.
+        // Ordinary wallets: the balance alone.
         compose.onNode(card("Cash", "₱1,000.00"))
             .assert(hasText("Cash"))
             .assert(hasText("₱1,000.00"))
-            .assert(hasText("₱200.00 saved"))
-            .assert(hasStateDescription("₱200.00 saved"))
-        // Without buckets: the balance alone.
+            .assert(!saved)
+            .assert(!hasText("Savings"))
         compose.onNode(card("Bank", "₱500.00"))
             .assert(hasText("₱500.00"))
             .assert(!saved)
@@ -124,13 +122,6 @@ class DashboardWalletsTest {
         compose.onNode(card("Utang", "Owe ₱3,000.00"))
             .assert(hasText("Owe ₱3,000.00"))
             .assert(!saved)
-
-        // The wallet list marks the same wallet the same way.
-        compose.tap("Settings")
-        compose.scrollAndTap("Wallets")
-        compose.await(hasContentDescription("Options for Cash"))
-        compose.await(button("Cash", substring = true) and hasText("₱200.00 saved"))
-        assertEquals(1, compose.onAllNodes(saved).fetchSemanticsNodes().size)
     }
 
     @Test

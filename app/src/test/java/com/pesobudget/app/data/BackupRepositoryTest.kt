@@ -36,7 +36,7 @@ class BackupRepositoryTest {
         val dao = from.db.backupDao()
         return BackupData(
             dao.wallets(), dao.categories(), dao.tags(), dao.transactions(), dao.splits(),
-            dao.splitTags(), dao.attachments(), dao.budgets(), dao.savingsBuckets(),
+            dao.splitTags(), dao.attachments(), dao.budgets(),
         )
     }
 
@@ -150,8 +150,6 @@ class BackupRepositoryTest {
     @Test
     fun theDocumentRoundTripsEveryField() = runBlocking {
         repo.populate()
-        val cash = repo.wallets.getAll().first { it.wallet.name == "Cash" }.wallet.id
-        repo.buckets.create(cash, "Rainy day", 1_000).value()
         val original = snapshot()
         val (decoded, createdAt) = BackupFormat.decode(BackupFormat.encode(original, 42))
         assertEquals(original, decoded)

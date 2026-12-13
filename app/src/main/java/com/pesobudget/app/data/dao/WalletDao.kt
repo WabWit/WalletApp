@@ -10,7 +10,7 @@ import com.pesobudget.app.domain.money.BalanceTotals
 import com.pesobudget.app.domain.money.WalletBalance
 import kotlinx.coroutines.flow.Flow
 
-/** A wallet with the six aggregates the balance formula needs and its earmarked total. */
+/** A wallet with the six aggregates the balance formula needs. */
 data class WalletWithTotals(
     @Embedded val wallet: WalletEntity,
     val income: Long,
@@ -19,8 +19,6 @@ data class WalletWithTotals(
     val outDestinationPays: Long,
     val incoming: Long,
     val incomingFees: Long,
-    /** SUM(amount) of the savings buckets on this wallet. No part of the balance. */
-    val earmarked: Long,
 )
 
 fun WalletWithTotals.derivedBalance(): Long = WalletBalance.derive(
@@ -44,8 +42,7 @@ private const val WALLETS_WITH_TOTALS = """
         WHERE toWalletId = w.id AND type = 'TRANSFER') AS incoming,
       (SELECT COALESCE(SUM(feeAmount), 0) FROM transactions
         WHERE toWalletId = w.id AND type = 'TRANSFER' AND feePayer = 'DESTINATION')
-        AS incomingFees,
-      (SELECT COALESCE(SUM(amount), 0) FROM savings_buckets WHERE walletId = w.id) AS earmarked
+        AS incomingFees
     FROM wallets w
     ORDER BY w.sortOrder, w.id
 """

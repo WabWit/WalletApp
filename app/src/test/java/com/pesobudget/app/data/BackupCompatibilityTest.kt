@@ -82,13 +82,12 @@ class BackupCompatibilityTest {
             zip.readBytes().toString(Charsets.UTF_8)
         }
 
-        // Only the time of writing differs, plus what versions 2 and 3 added.
+        // Only the time of writing differs, plus what version 3 added.
         val original = plain(JSONObject(document))
         val transactions = (original.getValue("transactions") as List<*>)
             .map { (it as Map<*, *>) + ("excludedFromStatistics" to false) }
         val upgraded = original + mapOf(
-            "version" to 3L,
-            "savingsBuckets" to emptyList<Any>(),
+            "version" to 4L,
             "transactions" to transactions,
         )
         assertEquals(upgraded - "createdAt", plain(JSONObject(written)) - "createdAt")

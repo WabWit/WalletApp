@@ -41,8 +41,6 @@ data class AddEditFlags(
     val error: String? = null,
     /** The confirmation being asked for before saving. */
     val confirm: SpendingWarning? = null,
-    /** Centavos of saved money the transaction would spend, while that is being asked. */
-    val confirmSavedMoney: Long? = null,
     val done: Boolean = false,
 )
 
@@ -221,26 +219,17 @@ class AddEditViewModel(
             val warning = LedgerRules.spendingWarning(
                 draft.type, wallet.wallet.id, wallet.wallet.type, original.value,
             )
-            if (warning != null) {
-                flags.update { it.copy(confirm = warning) }
-                return@launch
-            }
-            val spent = savedMoneySpent(wallet, original.value, current.previewEntry())
-            if (spent > 0) {
-                flags.update { it.copy(confirmSavedMoney = spent) }
-            } else {
-                persist()
-            }
+            if (warning != null) flags.update { it.copy(confirm = warning) } else persist()
         }
     }
 
     /** Saves without asking again: a transaction is confirmed once. */
     fun confirmSpending() {
-        flags.update { it.copy(confirm = null, confirmSavedMoney = null) }
+        flags.update { it.copy(confirm = null) }
         viewModelScope.launch { persist() }
     }
 
-    fun cancelSpending() = flags.update { it.copy(confirm = null, confirmSavedMoney = null) }
+    fun cancelSpending() = flags.update { it.copy(confirm = null) }
 
     private suspend fun persist() {
         val current = form.value ?: return

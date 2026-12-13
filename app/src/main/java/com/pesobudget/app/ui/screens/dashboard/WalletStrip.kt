@@ -32,8 +32,6 @@ import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.ui.components.FittedText
 import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
-import com.pesobudget.app.ui.components.SavedChip
-import com.pesobudget.app.ui.components.savedLabel
 import com.pesobudget.app.ui.components.walletBalanceLabel
 import com.pesobudget.app.ui.components.walletBalanceStyled
 import com.pesobudget.app.ui.theme.LocalStatusColors
@@ -81,8 +79,6 @@ private fun WalletCard(item: WalletWithBalance, modifier: Modifier, onClick: () 
     val description =
         "Wallet ${wallet.name}, balance ${walletBalanceLabel(wallet.type, item.balance)}"
     val isSavings = wallet.type == WalletType.SAVINGS
-    val saved = savedLabel(item)
-    val note = if (isSavings) "Savings" else saved
 
     Card(
         modifier
@@ -91,7 +87,7 @@ private fun WalletCard(item: WalletWithBalance, modifier: Modifier, onClick: () 
             .semantics {
                 contentDescription = description
                 // The description is read instead of the text, so the rest is said here.
-                if (note != null) stateDescription = note
+                if (isSavings) stateDescription = "Savings"
             },
     ) {
         Column(
@@ -112,17 +108,13 @@ private fun WalletCard(item: WalletWithBalance, modifier: Modifier, onClick: () 
                 style = MaterialTheme.typography.titleMedium.tabularFigures(),
                 color = if (negative) LocalStatusColors.current.negative else Color.Unspecified,
             )
-            if (saved != null) {
-                SavedChip(saved)
-            } else {
-                // Blank for most wallets, so every card is the same height.
-                Text(
-                    if (isSavings) "Savings" else "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
-            }
+            // Blank for most wallets, so every card is the same height.
+            Text(
+                if (isSavings) "Savings" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
         }
     }
 }

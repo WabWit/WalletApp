@@ -101,25 +101,19 @@ data class WalletStanding(
     val type: WalletType,
     val isArchived: Boolean,
     val balance: Long,
-    /** The sum of the wallet's savings buckets. */
-    val earmarked: Long = 0,
 )
 
 /** Totals over the wallets that are not archived. */
 data class BalanceSummary(
-    /** Everything except savings and debt wallets, less what is earmarked in them. */
+    /** Everything except savings and debt wallets. */
     val available: Long,
     /** The savings wallets' balances added up. */
-    val savingsWallets: Long,
-    /** Money set aside in savings buckets that the wallets' balances still cover. */
-    val earmarked: Long = 0,
+    val savings: Long,
     /** The debt wallets' balances added up: negative while money is owed. */
     val debtBalance: Long = 0,
     val hasDebtWallet: Boolean = false,
 ) {
-    val savings: Long get() = savingsWallets + earmarked
-
-    /** Every balance added up. Savings buckets only move money between the first two. */
+    /** Every balance added up. */
     val netWorth: Long get() = available + savings + debtBalance
 
     /** What is owed; zero when the debt wallets are paid off or overpaid altogether. */
@@ -128,16 +122,13 @@ data class BalanceSummary(
     companion object {
         fun of(wallets: Iterable<WalletStanding>): BalanceSummary {
             var available = 0L
-            var savingsWallets = 0L
-            var earmarked = 0L
+            var savings = 0L
             var debt = 0L
             var hasDebt = false
             for (w in wallets) {
                 if (w.isArchived) continue
-                available += Earmark.available(w.type, w.balance, w.earmarked)
                 when (w.type) {
-                    WalletType.SAVINGS ->
-                        savingsWallets += Earmark.savings(w.type, w.balance, w.earmarked)
+                    WalletType.SAVINGS -> savings += w.balance
                     WalletType.DEBT -> {
                         debt += w.balance
                         hasDebt = true
@@ -147,10 +138,10 @@ data class BalanceSummary(
                     WalletType.E_WALLET,
                     WalletType.CREDIT,
                     WalletType.OTHER,
-                    -> earmarked += Earmark.capped(w.type, w.balance, w.earmarked)
+                    -> available += w.balance
                 }
             }
-            return BalanceSummary(available, savingsWallets, earmarked, debt, hasDebt)
+            return BalanceSummary(available, savings, debt, hasDebt)
         }
     }
 }

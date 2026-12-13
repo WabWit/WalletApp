@@ -81,10 +81,6 @@ Index: `transactionId`.
 `id` PK, `categoryId` FK → categories.id **CASCADE**, `amount` (> 0), `periodType`, `periodLengthDays?` (CUSTOM only), `startDate` (epoch day), `isActive`, `createdAt`.
 Indices: **unique** (`categoryId`).
 
-### savings_buckets (database version 2)
-`id` PK, `walletId` FK → wallets.id **CASCADE**, `name` (NOCASE), `amount` (> 0), `createdAt`, `updatedAt`.
-Indices: `walletId`; unique (`walletId`, `name`).
-
 Rules enforced in repositories (Room cannot express them): budgets only on EXPENSE categories; a split's tags belong to its category; splits sum to the transaction amount; writes to a transaction, its splits, tags and attachments happen in one database transaction.
 
 ## 4. Design decisions where the spec is silent
@@ -116,12 +112,12 @@ Rules enforced in repositories (Room cannot express them): budgets only on EXPEN
 
 Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit. Lint runs as well from milestone 12.
 
-## 6. Savings buckets
+## 6. Custom totals
 
-Rules and figures are described in [the README](../README.md#savings-buckets).
+Named sums over wallets, chosen by wallet type or by individual wallet.
 
-- [x] A. Data model, balance maths and backup version 2
-- [x] B. Screens: bucket section and editor in the wallet editor, saved chip, picker figures, spend-into-savings confirmation, Dashboard line and warning, archive guard
+- [ ] A. Data layer: the three tables in database version 4, one derivation over the existing wallet balances, backup version 4
+- [ ] B. Screens: Settings → Custom totals, the "My totals" section on the Dashboard
 
 ## Dashboard additions
 

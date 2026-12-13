@@ -17,8 +17,6 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.pesobudget.app.MainActivity
 import com.pesobudget.app.data.repository.PreferencesRepository
-import com.pesobudget.app.domain.model.CategoryType
-import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +24,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,7 +44,6 @@ class DashboardCompactTest {
 
     private val hide = hasContentDescription("Hide dashboard details")
     private val show = hasContentDescription("Show dashboard details")
-    private val banner = hasTestTag("overspent_banner")
     private val switch = hasTestTag("compact_dashboard")
 
     /** What compact mode leaves out, each found by something only it shows. */
@@ -142,53 +138,6 @@ class DashboardCompactTest {
 
         compose.onNode(show).performClick()
         assertFull()
-    }
-
-    @Test
-    fun warningBannerStillShownInCompactMode() {
-        val cash = UiData.wallet("Cash", 100_000)
-        val bank = UiData.wallet("Bank", 100_000, WalletType.BANK)
-        val food = UiData.category("Food")
-        val salary = UiData.category("Salary", CategoryType.INCOME)
-        UiData.bucket(cash, "Emergency", 80_000)
-        // Still covered, so no warning for this one.
-        UiData.bucket(bank, "Travel", 50_000)
-        UiData.expense(cash, food, 50_000)
-        UiData.finishOnboarding()
-
-        // The warning about savings that have been spent, which opens the wallet.
-        val oneWallet = hasText("You have spent ₱300.00 of the money earmarked in Cash.")
-        compose.await(banner)
-        compose.await(oneWallet)
-        compose.onNode(hasText("Savings spent in Bank", substring = true)).assertDoesNotExist()
-        assertTrue(onDashboard(hasText("Net worth")))
-
-        compose.onNode(hide).performClick()
-        compose.await(show)
-        compose.waitForIdle()
-        assertFalse(onDashboard(hasText("Net worth")))
-        assertTrue(onDashboard(banner))
-        compose.await(oneWallet)
-        compose.onNode(banner).performClick()
-        compose.awaitText("Edit wallet")
-        compose.tapDescribed("Back")
-        compose.await(show)
-
-        // Several wallets: still one warning, still in compact mode, and it opens the list.
-        UiData.expense(bank, food, 80_000)
-        compose.await(
-            hasText("You have spent money earmarked in Cash and 1 other wallet."),
-        )
-        assertEquals(1, compose.onAllNodes(banner).fetchSemanticsNodes().size)
-        compose.onNode(banner).performClick()
-        compose.await(hasContentDescription("Options for Cash"))
-        compose.tapDescribed("Back")
-        compose.await(banner)
-
-        // Putting the money back clears the warning.
-        UiData.expense(cash, salary, 30_000, type = TransactionType.INCOME)
-        UiData.expense(bank, salary, 30_000, type = TransactionType.INCOME)
-        compose.awaitGone(banner)
     }
 
     @Test

@@ -37,3 +37,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * Removes the savings buckets table and with it the buckets on the device. Wallets,
+ * transactions and every other table are not touched; balances never depended on buckets.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `savings_buckets`")
+    }
+}
