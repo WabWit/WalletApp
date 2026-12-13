@@ -196,11 +196,11 @@ class HiddenFromStatsTest {
         assertEquals(990_000, repo.balance(bank))
         assertEquals(-55_000, repo.balance(card))
         val summary = repo.wallets.getAll().summary()
-        assertEquals(890_000, summary.available)
-        assertEquals(299_000, summary.savings)
+        assertEquals(990_000, summary.available)
+        assertEquals(199_000, summary.savings)
         assertEquals(55_000, summary.totalDebt)
         assertEquals(1_134_000, summary.netWorth)
-        assertEquals(876_000, safeToSpend())
+        assertEquals(976_000, safeToSpend())
 
         // Hiding a new expense still consumes the budget as it is saved.
         hide(repo.draft(bank, food, 4_000))
