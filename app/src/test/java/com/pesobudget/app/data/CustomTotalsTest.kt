@@ -350,6 +350,7 @@ class CustomTotalsTest {
             assertTrue(name, result.error() is AppError.Invalid)
         }
         byType("x".repeat(40), WalletType.CASH)
+        Unit
     }
 
     @Test
