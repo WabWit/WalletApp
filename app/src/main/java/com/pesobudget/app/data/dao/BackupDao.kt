@@ -6,6 +6,9 @@ import androidx.room.Query
 import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.CategoryEntity
+import com.pesobudget.app.data.entity.CustomTotalEntity
+import com.pesobudget.app.data.entity.CustomTotalTypeCrossRef
+import com.pesobudget.app.data.entity.CustomTotalWalletCrossRef
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -39,8 +42,26 @@ interface BackupDao {
     @Query("SELECT * FROM budgets ORDER BY id")
     suspend fun budgets(): List<BudgetEntity>
 
+    @Query("SELECT * FROM custom_totals ORDER BY id")
+    suspend fun customTotals(): List<CustomTotalEntity>
+
+    @Query("SELECT * FROM custom_total_types ORDER BY totalId, walletType")
+    suspend fun customTotalTypes(): List<CustomTotalTypeCrossRef>
+
+    @Query("SELECT * FROM custom_total_wallets ORDER BY totalId, walletId")
+    suspend fun customTotalWallets(): List<CustomTotalWalletCrossRef>
+
     @Insert
     suspend fun insertWallets(rows: List<WalletEntity>)
+
+    @Insert
+    suspend fun insertCustomTotals(rows: List<CustomTotalEntity>)
+
+    @Insert
+    suspend fun insertCustomTotalTypes(rows: List<CustomTotalTypeCrossRef>)
+
+    @Insert
+    suspend fun insertCustomTotalWallets(rows: List<CustomTotalWalletCrossRef>)
 
     @Insert
     suspend fun insertCategories(rows: List<CategoryEntity>)
@@ -63,7 +84,11 @@ interface BackupDao {
     @Insert
     suspend fun insertBudgets(rows: List<BudgetEntity>)
 
-    // Delete order matters: transactions and splits restrict their parents.
+    // Delete order matters: transactions and splits restrict their parents. Custom totals go
+    // first; their type and wallet rows go with them.
+    @Query("DELETE FROM custom_totals")
+    suspend fun deleteCustomTotals()
+
     @Query("DELETE FROM transactions")
     suspend fun deleteTransactions()
 

@@ -81,7 +81,16 @@ Index: `transactionId`.
 `id` PK, `categoryId` FK → categories.id **CASCADE**, `amount` (> 0), `periodType`, `periodLengthDays?` (CUSTOM only), `startDate` (epoch day), `isActive`, `createdAt`.
 Indices: **unique** (`categoryId`).
 
-Rules enforced in repositories (Room cannot express them): budgets only on EXPENSE categories; a split's tags belong to its category; splits sum to the transaction amount; writes to a transaction, its splits, tags and attachments happen in one database transaction.
+### custom_totals (database version 4)
+`id` PK, `name` (NOCASE, unique, 1–40 characters), `mode` (BY_TYPE or BY_WALLET), `sortOrder`, `isVisible`, `createdAt`, `updatedAt`.
+
+### custom_total_types
+`totalId` FK → custom_totals.id **CASCADE**, `walletType`. PK (`totalId`, `walletType`).
+
+### custom_total_wallets
+`totalId` FK → custom_totals.id **CASCADE**, `walletId` FK → wallets.id **CASCADE**. PK (`totalId`, `walletId`). Index: `walletId`.
+
+Rules enforced in repositories (Room cannot express them): a custom total keeps only the rule rows of its own mode, and at least one; a BY_WALLET total does not store archived wallets when saved; budgets only on EXPENSE categories; a split's tags belong to its category; splits sum to the transaction amount; writes to a transaction, its splits, tags and attachments happen in one database transaction.
 
 ## 4. Design decisions where the spec is silent
 
@@ -116,7 +125,7 @@ Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit
 
 Named sums over wallets, chosen by wallet type or by individual wallet.
 
-- [ ] A. Data layer: the three tables in database version 4, one derivation over the existing wallet balances, backup version 4
+- [x] A. Data layer: the three tables in database version 4, one derivation over the existing wallet balances, backup version 4
 - [ ] B. Screens: Settings → Custom totals, the "My totals" section on the Dashboard
 
 ## Dashboard additions

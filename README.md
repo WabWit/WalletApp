@@ -142,7 +142,7 @@ domain  plain Kotlin with no Android imports: money, periods, rules, CSV
 |---|---|
 | (root) | `PesoBudgetApp`, `MainActivity`, `AppContainer` |
 | `domain.model` | Enums, drafts, filters, errors, CSV models |
-| `domain.money` | `Money` (formatting and parsing), `WalletBalance` |
+| `domain.money` | `Money` (formatting and parsing), `WalletBalance`, `CustomTotals` |
 | `domain.period` | Budget periods and statistics date ranges |
 | `domain.usecase` | Budget maths, ledger rules, validation, names, statistics maths |
 | `domain.csv` | `CsvCodec`, `CsvImportPlanner` |
@@ -230,6 +230,17 @@ The Dashboard shows the available balance, a row of wallet cards, the totals beh
 - **Wallet cards** sit under the available balance, one for each wallet that is not archived, in the order of the wallet list. A card shows the name, icon and balance as the wallet list does: a wallet's balance, a savings wallet's balance marked *Savings*, and a debt as `Owe ₱X`. Tapping a card opens the wallet editor, and *See all* at the end opens the wallet list. With no wallet there is no row. Balances are worked out from the transactions each time, not stored.
 - **Compact dashboard** keeps only the available balance, the wallet cards and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend and the budgets. The eye icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
 
+## Custom totals
+
+A custom total is a named sum of wallet balances. It is worked out each time from the same balances the wallet list shows; nothing about it is stored except its name, its rule and its order. The screens for it are not built yet.
+
+- **Name:** trimmed, 1 to 40 characters, and unique ignoring the case of English letters.
+- **By type:** adds up every wallet of the chosen types, including wallets created later. Savings and debt wallets are included only when their type is chosen.
+- **By wallet:** adds up the wallets chosen one by one. Archived wallets are not stored when saving. A wallet archived afterwards stops counting, but stays in the rule, so it counts again if it is unarchived. Deleting a wallet removes it from the rule.
+- A debt wallet that is owed money counts as a negative amount. A rule that matches nothing adds up to zero.
+- A total saves only the wallet types or the wallets of its own mode, and needs at least one.
+- Hiding transactions from statistics does not change a custom total, because it sums balances.
+
 ## Storage
 
 - **Room** (`pesobudget.db`): `wallets`, `categories`, `tags`, `transactions`,
@@ -239,8 +250,9 @@ The Dashboard shows the available balance, a row of wallet cards, the totals beh
 
 The database is at version 4. Older databases are upgraded in place: `MIGRATION_1_2` and
 `MIGRATION_2_3` (which adds `transactions.excludedFromStatistics`, false for every existing
-row) are kept as they were, and `MIGRATION_3_4` removes the table that version 2 added for a
-feature this app no longer has. Nothing else is touched. An older build cannot open an upgraded database, so back up
+row) are kept as they were. `MIGRATION_3_4` removes the table that version 2 added for a
+feature this app no longer has and adds the three custom totals tables. Nothing else is
+touched. An older build cannot open an upgraded database, so back up
 before installing a newer build if you may want to go back.
 
 A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
@@ -332,6 +344,7 @@ array per table:
 | `splitTags` | `splitId`, `tagId` |
 | `attachments` | `id`, `transactionId`, `localPath`, `mimeType`, `createdAt` |
 | `budgets` | `id`, `categoryId`, `amount`, `periodType`, `periodLengthDays`, `startDate`, `isActive`, `createdAt` |
+| `customTotals` | `id`, `name`, `mode`, `sortOrder`, `isVisible`, `createdAt`, `updatedAt`, `types` (wallet type names), `walletIds` |
 
 Money is in centavos, timestamps are epoch milliseconds, `startDate` is `yyyy-MM-dd`, colours
 are ARGB integers, enums are their names, and absent values are `null`. `localPath` equals the
@@ -340,7 +353,7 @@ not encrypted.
 
 A wallet's `type` is `CASH`, `BANK`, `E_WALLET`, `CREDIT`, `SAVINGS`, `DEBT` or `OTHER`.
 Version 1 and 2 backups restore with every transaction shown in statistics. Backups of
-versions 1 to 3 give the same balances as before. Arrays in a version 2 document that this
+versions 1 to 3 restore with no custom totals and give the same balances as before. Arrays in a version 2 document that this
 build does not know are ignored. A build cannot restore a backup of a newer version than its
 own.
 
@@ -372,5 +385,5 @@ All tests run on the JVM (`app/src/test`); no device is needed.
 | Folder | Covers |
 |---|---|
 | `domain` | Balances with both fee payers, totals including debt, budget periods and thresholds, safe to spend, split validation, CSV round trip |
-| `data` | Room queries, search and filters, repositories, debt wallets, hiding from statistics, the upgrades from database versions 1, 2 and 3, CSV and backup round trips, restoring version 1 to 3 backups (Robolectric) |
+| `data` | Room queries, search and filters, repositories, debt wallets, hiding from statistics, custom totals, the upgrades from database versions 1, 2 and 3, CSV and backup round trips, restoring version 1 to 3 backups (Robolectric) |
 | `ui` | The real app driven through its screens, accessibility names and touch targets, large text (Robolectric, Android 14) |

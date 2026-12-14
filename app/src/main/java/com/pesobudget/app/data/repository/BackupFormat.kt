@@ -3,6 +3,7 @@ package com.pesobudget.app.data.repository
 import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.CategoryEntity
+import com.pesobudget.app.data.entity.CustomTotalEntity
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -10,12 +11,14 @@ import com.pesobudget.app.data.entity.TransactionEntity
 import com.pesobudget.app.data.entity.WalletEntity
 import com.pesobudget.app.domain.csv.CsvImportPlanner.nameKey
 import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.domain.model.CustomTotalMode
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.usecase.CustomTotalRules
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -32,6 +35,14 @@ data class BackupData(
     val splitTags: List<SplitTagCrossRef>,
     val attachments: List<AttachmentEntity>,
     val budgets: List<BudgetEntity>,
+    val customTotals: List<CustomTotalBackup> = emptyList(),
+)
+
+/** A custom total with the wallet types and wallets its rule names. */
+data class CustomTotalBackup(
+    val total: CustomTotalEntity,
+    val types: List<WalletType>,
+    val walletIds: List<Long>,
 )
 
 class BackupException(message: String) : Exception(message)
@@ -40,7 +51,8 @@ class BackupException(message: String) : Exception(message)
 object BackupFormat {
     const val FORMAT = "pesobudget-backup"
     /**
-     * Written by this app. Version 3 added `excludedFromStatistics` to each transaction.
+     * Written by this app. Version 3 added `excludedFromStatistics` to each transaction, and
+     * version 4 the `customTotals` array.
      * Arrays that a document has and this build does not know, such as the `savingsBuckets` of
      * a version 2 document, are ignored on restore.
      */
@@ -49,6 +61,7 @@ object BackupFormat {
     /** The oldest version that can still be restored. */
     private const val OLDEST_VERSION = 1
     private const val HIDDEN_SINCE = 3
+    private const val CUSTOM_TOTALS_SINCE = 4
     const val JSON_ENTRY = "backup.json"
 
     /** Receipt files sit directly in `receipts/`; nothing else is accepted. */
@@ -106,6 +119,15 @@ object BackupFormat {
                 "periodType" to it.periodType.name, "periodLengthDays" to it.periodLengthDays,
                 "startDate" to it.startDate.toString(), "isActive" to it.isActive,
                 "createdAt" to it.createdAt,
+            )
+        })
+        .put("customTotals", array(data.customTotals) {
+            row(
+                "id" to it.total.id, "name" to it.total.name, "mode" to it.total.mode.name,
+                "sortOrder" to it.total.sortOrder, "isVisible" to it.total.isVisible,
+                "createdAt" to it.total.createdAt, "updatedAt" to it.total.updatedAt,
+                "types" to JSONArray(it.types.map { type -> type.name }),
+                "walletIds" to JSONArray(it.walletIds),
             )
         })
         .toString()
@@ -207,6 +229,26 @@ object BackupFormat {
                         createdAt = it.long("createdAt"),
                     )
                 },
+                // Versions before 4 had none; any other array they carry is not read.
+                customTotals = if (version < CUSTOM_TOTALS_SINCE) {
+                    emptyList()
+                } else {
+                    root.rows("customTotals") {
+                        CustomTotalBackup(
+                            total = CustomTotalEntity(
+                                id = it.long("id"),
+                                name = it.string("name"),
+                                mode = it.enum<CustomTotalMode>("mode"),
+                                sortOrder = it.int("sortOrder"),
+                                isVisible = it.boolean("isVisible"),
+                                createdAt = it.long("createdAt"),
+                                updatedAt = it.long("updatedAt"),
+                            ),
+                            types = it.enums<WalletType>("types"),
+                            walletIds = it.longs("walletIds"),
+                        )
+                    }
+                },
             )
             validate(data)
             return data to root.long("createdAt")
@@ -236,11 +278,13 @@ object BackupFormat {
         ids(data.splits.map { it.id }, "split")
         ids(data.attachments.map { it.id }, "attachment")
         ids(data.budgets.map { it.id }, "budget")
+        ids(data.customTotals.map { it.total.id }, "custom total")
         unique(data.wallets, "wallet names") { nameKey(it.name) }
         unique(data.categories, "category names") { it.type to nameKey(it.name) }
         unique(data.tags, "tag names") { it.categoryId to nameKey(it.name) }
         unique(data.splitTags, "split tags") { it }
         unique(data.budgets, "budgets for one category") { it.categoryId }
+        unique(data.customTotals, "custom total names") { CustomTotalRules.nameKey(it.total.name) }
 
         val wallets = data.wallets.map { it.id }.toSet()
         val categories = data.categories.associateBy { it.id }
@@ -305,6 +349,22 @@ object BackupFormat {
             },
             "an invalid budget",
         )
+        check(
+            data.customTotals.all {
+                val name = it.total.name
+                name == CustomTotalRules.normalize(name) &&
+                    CustomTotalRules.nameError(name) == null &&
+                    it.types.toSet().size == it.types.size &&
+                    it.walletIds.toSet().size == it.walletIds.size &&
+                    when (it.total.mode) {
+                        CustomTotalMode.BY_TYPE -> it.types.isNotEmpty() && it.walletIds.isEmpty()
+                        CustomTotalMode.BY_WALLET ->
+                            it.walletIds.isNotEmpty() && it.types.isEmpty() &&
+                                it.walletIds.all { id -> id in wallets }
+                    }
+            },
+            "an invalid custom total",
+        )
     }
 
     private fun <T> array(rows: List<T>, encode: (T) -> JSONObject) =
@@ -335,6 +395,25 @@ object BackupFormat {
     private fun JSONObject.string(key: String): String = opt(key) as? String ?: invalid(key)
 
     private fun JSONObject.boolean(key: String): Boolean = opt(key) as? Boolean ?: invalid(key)
+
+    private inline fun <reified E : Enum<E>> JSONObject.enums(key: String): List<E> {
+        val array = getJSONArray(key)
+        return List(array.length()) { index ->
+            val name = array.opt(index) as? String
+            enumValues<E>().find { it.name == name } ?: invalid(key)
+        }
+    }
+
+    private fun JSONObject.longs(key: String): List<Long> {
+        val array = getJSONArray(key)
+        return List(array.length()) { index ->
+            when (val value = array.opt(index)) {
+                is Int -> value.toLong()
+                is Long -> value
+                else -> invalid(key)
+            }
+        }
+    }
 
     private inline fun <reified E : Enum<E>> JSONObject.enum(key: String): E {
         val name = opt(key) as? String

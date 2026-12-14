@@ -6,7 +6,10 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.TransactionEntity
+import com.pesobudget.app.data.repository.CustomTotalInput
 import com.pesobudget.app.data.repository.summary
+import com.pesobudget.app.domain.model.CustomTotalMode
+import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.model.TransactionType
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -187,6 +190,12 @@ class MigrationTest {
             val repo = TestRepositories(db)
             assertEquals(4, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
+            assertTrue(
+                tableNames(db).containsAll(
+                    setOf("custom_totals", "custom_total_types", "custom_total_wallets"),
+                ),
+            )
+            assertEquals(emptyList<Any>(), repo.customTotals.getAll())
             assertEquals(
                 mapOf("Bank" to 1_975_000L, "Ipon" to 500_000L),
                 repo.balancesByName(),
@@ -199,6 +208,15 @@ class MigrationTest {
             val summary = repo.wallets.getAll().summary()
             assertEquals(1_975_000, summary.available)
             assertEquals(500_000, summary.savings)
+
+            // The new tables work on an upgraded database.
+            val total = repo.customTotals.create(
+                CustomTotalInput(
+                    "Everything", CustomTotalMode.BY_TYPE,
+                    types = setOf(WalletType.BANK, WalletType.SAVINGS),
+                ),
+            ).value()
+            assertEquals(2_475_000, repo.customTotals.totalValue(total))
         } finally {
             db.close()
         }
