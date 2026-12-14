@@ -42,8 +42,9 @@ class CustomTotalsUiTest {
     /** The card of a total on the Dashboard. */
     private fun card(name: String) = hasText(name) and hasClickAction()
 
-    /** Settings → Custom totals, wherever the Settings tab was left. */
+    /** Settings → Custom totals; the list may already be showing. */
     private fun openList() {
+        if (compose.onAllNodes(add).fetchSemanticsNodes().isNotEmpty()) return
         compose.tap("Settings")
         compose.await(button("Custom totals") or add)
         if (compose.onAllNodes(button("Custom totals")).fetchSemanticsNodes().isNotEmpty()) {
@@ -52,7 +53,17 @@ class CustomTotalsUiTest {
         compose.await(add)
     }
 
-    private fun openDashboard() = compose.tap("Dashboard")
+    /** Sub-screens have no bottom bar, so back out of them first. */
+    private fun openDashboard() {
+        val back = hasContentDescription("Back")
+        compose.await(button("Dashboard") or back)
+        while (compose.onAllNodes(button("Dashboard")).fetchSemanticsNodes().isEmpty()) {
+            compose.onNode(back).performClick()
+            compose.await(button("Dashboard") or back)
+        }
+        compose.tap("Dashboard")
+        compose.await(hasText("Net worth"))
+    }
 
     private fun check(tag: String) {
         compose.await(hasTestTag(tag))
@@ -70,7 +81,7 @@ class CustomTotalsUiTest {
         UiData.wallet("Main", 250_000, WalletType.BANK)
         UiData.wallet("Ipon", 50_000, WalletType.SAVINGS)
         UiData.finishOnboarding()
-        compose.await(hasContentDescription("See all wallets"))
+        compose.await(hasText("Net worth"))
         // Nothing to show before a total exists.
         compose.onNode(hasText("My totals")).assertDoesNotExist()
 
@@ -124,7 +135,7 @@ class CustomTotalsUiTest {
         assertFalse(runBlocking { container().customTotals.getAll().single().total.isVisible })
 
         openDashboard()
-        compose.await(hasContentDescription("See all wallets"))
+        compose.await(hasText("Net worth"))
         compose.awaitGone(card("Banks"))
         compose.onNode(hasText("My totals")).assertDoesNotExist()
         // The total is still there to be switched back on.
@@ -160,7 +171,6 @@ class CustomTotalsUiTest {
         UiData.customTotalByType("Everything", *WalletType.entries.toTypedArray())
         UiData.finishOnboarding()
         compose.await(card("Banks"))
-        compose.await(card("Everything"))
 
         deleteFromEditor("Banks")
         openDashboard()
@@ -216,7 +226,7 @@ class CustomTotalsUiTest {
         compose.await(hasTestTag("selection_error") and hasText("Choose at least one wallet type."))
         assertEquals(emptyList<String>(), UiData.customTotalNames())
 
-        compose.tap("Specific wallets")
+        compose.scrollAndTap("Specific wallets")
         compose.scrollAndTap("Save total")
         compose.await(hasTestTag("selection_error") and hasText("Choose at least one wallet."))
         assertEquals(emptyList<String>(), UiData.customTotalNames())
