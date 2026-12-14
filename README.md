@@ -225,14 +225,18 @@ Hiding changes what Statistics adds up and nothing else:
 
 ## Dashboard
 
-The Dashboard shows the available balance, a row of wallet cards, the totals behind it (Savings, Net worth and Total debt), Safe to spend, the active budgets and the latest transactions.
+The Dashboard shows the available balance, a row of wallet cards, the totals behind it (Savings, Net worth and Total debt), Safe to spend, *My totals*, the active budgets and the latest transactions.
 
 - **Wallet cards** sit under the available balance, one for each wallet that is not archived, in the order of the wallet list. A card shows the name, icon and balance as the wallet list does: a wallet's balance, a savings wallet's balance marked *Savings*, and a debt as `Owe ₱X`. Tapping a card opens the wallet editor, and *See all* at the end opens the wallet list. With no wallet there is no row. Balances are worked out from the transactions each time, not stored.
-- **Compact dashboard** keeps only the available balance, the wallet cards and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend and the budgets. The eye icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
+- **Compact dashboard** keeps only the available balance, the wallet cards and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend, My totals and the budgets. The eye icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
 
 ## Custom totals
 
-A custom total is a named sum of wallet balances. It is worked out each time from the same balances the wallet list shows; nothing about it is stored except its name, its rule and its order. The screens for it are not built yet.
+A custom total is a named sum of wallet balances. It is worked out each time from the same balances the wallet list shows; nothing about it is stored except its name, its rule and its order.
+
+- **Settings → Custom totals** lists every total with its name, current value, a subtitle such as `2 wallets · Bank, Savings` (the wallet names for a by-wallet total, or `no matching wallets`), a switch for showing it on the Dashboard, and a handle to drag it into a new order. Move up and Move down in the row's menu do the same without dragging. Deleting asks for confirmation.
+- **Editor:** a name, then *By type* or *Specific wallets*. By type shows how many wallets that are not archived match each type; specific wallets lists the wallets that are not archived, grouped by type, with their balances. A preview of the total sits under the selector. A blank or already used name, and an empty selection, are shown on the screen and block saving.
+- **Dashboard → My totals** sits above the budgets, with one card per visible total showing its name, value (negative values in the liability colour) and subtitle. Tapping a card lists the matched wallets with their balances and the sum. The section is hidden when no total is visible. There is no sample data.
 
 - **Name:** trimmed, 1 to 40 characters, and unique ignoring the case of English letters.
 - **By type:** adds up every wallet of the chosen types, including wallets created later. Savings and debt wallets are included only when their type is chosen.

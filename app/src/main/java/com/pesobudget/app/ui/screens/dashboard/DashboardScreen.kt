@@ -28,6 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,14 +60,16 @@ data class DashboardActions(
     val manageBudgets: () -> Unit,
     val openWallet: (Long) -> Unit,
     val openWallets: () -> Unit,
+    val manageCustomTotals: () -> Unit,
 )
 
 @Composable
 fun DashboardScreen(actions: DashboardActions) {
     val viewModel = appViewModel { c, _ ->
-        DashboardViewModel(c.wallets, c.budgets, c.transactions, c.preferences)
+        DashboardViewModel(c.wallets, c.budgets, c.transactions, c.preferences, c.customTotals)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var openTotal by rememberSaveable { mutableStateOf<Long?>(null) }
 
     ScreenScaffold(
         title = "Dashboard",
@@ -111,7 +116,10 @@ fun DashboardScreen(actions: DashboardActions) {
                     }
                 }
 
-                if (!data.compact) budgets(data, actions)
+                if (!data.compact) {
+                    myTotals(data, actions, onOpen = { openTotal = it })
+                    budgets(data, actions)
+                }
 
                 item(key = "recent_header") {
                     SectionTitle(
@@ -145,7 +153,26 @@ fun DashboardScreen(actions: DashboardActions) {
                     }
                 }
             }
+            openTotal?.let { id ->
+                val item = data.customTotals.firstOrNull { it.id == id }
+                if (item == null) openTotal = null else TotalSheet(item) { openTotal = null }
+            }
         }
+    }
+}
+
+/** The custom totals that are switched on; nothing at all when there are none. */
+private fun LazyListScope.myTotals(
+    data: DashboardUiState,
+    actions: DashboardActions,
+    onOpen: (Long) -> Unit,
+) {
+    if (data.customTotals.isEmpty()) return
+    item(key = "totals_header") {
+        SectionTitle("My totals", action = "Manage", onAction = actions.manageCustomTotals)
+    }
+    items(data.customTotals, key = { "t${it.id}" }) { item ->
+        TotalCard(item, onOpen = { onOpen(item.id) })
     }
 }
 

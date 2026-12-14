@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Storage
@@ -42,6 +43,10 @@ private val entries = listOf(
     SettingsEntry(
         Routes.BUDGETS, "Budgets", "Spending limits per expense category",
         Icons.Outlined.PieChart,
+    ),
+    SettingsEntry(
+        Routes.CUSTOM_TOTALS, "Custom totals", "Named sums of wallets, by type or one by one",
+        Icons.Outlined.Functions,
     ),
     SettingsEntry(
         Routes.APPEARANCE, "Appearance", "Theme and compact dashboard",

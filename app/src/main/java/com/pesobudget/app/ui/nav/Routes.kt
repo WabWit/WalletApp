@@ -21,6 +21,11 @@ object Routes {
 
     fun budgetEdit(id: Long = -1) = "budget?id=$id"
 
+    const val CUSTOM_TOTALS = "custom_totals"
+    const val CUSTOM_TOTAL_EDIT = "custom_total?id={id}"
+
+    fun customTotalEdit(id: Long = -1) = "custom_total?id=$id"
+
     const val APPEARANCE = "appearance"
     const val DATA = "data"
     const val ABOUT = "about"

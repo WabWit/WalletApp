@@ -17,10 +17,12 @@ import com.pesobudget.app.AppContainer
 import com.pesobudget.app.PesoBudgetApp
 import com.pesobudget.app.data.repository.BudgetInput
 import com.pesobudget.app.data.repository.CategoryInput
+import com.pesobudget.app.data.repository.CustomTotalInput
 import com.pesobudget.app.data.repository.TransactionInput
 import com.pesobudget.app.data.repository.WalletInput
 import com.pesobudget.app.data.value
 import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.domain.model.CustomTotalMode
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.TransactionDraft
@@ -160,6 +162,15 @@ object UiData {
             fee = fee,
         ),
     )
+
+    fun customTotalByType(name: String, vararg types: WalletType): Long = runBlocking {
+        container().customTotals.create(
+            CustomTotalInput(name, CustomTotalMode.BY_TYPE, types = types.toSet()),
+        ).value()
+    }
+
+    fun customTotalNames(): List<String> =
+        runBlocking { container().customTotals.getAll().map { it.total.name } }
 
     fun monthlyBudget(categoryId: Long, amount: Long): Long = runBlocking {
         container().budgets.save(
