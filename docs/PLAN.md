@@ -126,7 +126,7 @@ Each milestone ends with `./gradlew assembleDebug`, the test suite, and a commit
 Named sums over wallets, chosen by wallet type or by individual wallet.
 
 - [x] A. Data layer: the three tables in database version 4, one derivation over the existing wallet balances, backup version 4
-- [ ] B. Screens: Settings → Custom totals, the "My totals" section on the Dashboard
+- [x] B. Screens: Settings → Custom totals (list, reorder, editor with live preview), the "My totals" section on the Dashboard below the Safe to spend card and above the budgets
 
 ## Dashboard additions
 

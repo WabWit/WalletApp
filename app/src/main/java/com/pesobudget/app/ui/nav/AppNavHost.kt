@@ -23,6 +23,8 @@ import com.pesobudget.app.ui.screens.settings.budgets.BudgetsScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoriesScreen
 import com.pesobudget.app.ui.screens.settings.categories.CategoryEditScreen
 import com.pesobudget.app.ui.screens.settings.data.DataScreen
+import com.pesobudget.app.ui.screens.settings.totals.CustomTotalEditScreen
+import com.pesobudget.app.ui.screens.settings.totals.CustomTotalsScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletEditScreen
 import com.pesobudget.app.ui.screens.settings.wallets.WalletsScreen
 import com.pesobudget.app.ui.screens.statistics.StatisticsScreen
@@ -65,6 +67,7 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                     manageBudgets = { navController.navigate(Routes.BUDGETS) },
                     openWallet = { navController.navigate(Routes.walletEdit(it)) },
                     openWallets = { navController.navigate(Routes.WALLETS) },
+                    manageCustomTotals = { navController.navigate(Routes.CUSTOM_TOTALS) },
                 ),
             )
         }
@@ -122,6 +125,16 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                     navController.navigate(Routes.categoryEdit(type = CategoryType.EXPENSE))
                 },
             )
+        }
+        composable(Routes.CUSTOM_TOTALS) {
+            CustomTotalsScreen(
+                onBack = { navController.goBack() },
+                onEdit = { navController.navigate(Routes.customTotalEdit(it)) },
+                onAdd = { navController.navigate(Routes.customTotalEdit()) },
+            )
+        }
+        composable(Routes.CUSTOM_TOTAL_EDIT, arguments = listOf(longArgument("id"))) {
+            CustomTotalEditScreen(onBack = { navController.goBack() })
         }
         composable(Routes.APPEARANCE) {
             AppearanceScreen(onBack = { navController.goBack() })
