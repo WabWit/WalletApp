@@ -26,8 +26,6 @@ data class DashboardUiState(
     val activeBudgets: List<BudgetStatus>,
     val hasAnyBudget: Boolean,
     val recent: List<TransactionWithDetails>,
-    /** Wallets, not archived, whose savings buckets are no longer covered by the balance. */
-    val overspent: List<WalletWithBalance> = emptyList(),
 ) {
     /** False when there is no wallet that is not archived. */
     val hasWallets: Boolean get() = wallets.isNotEmpty()
@@ -59,7 +57,6 @@ class DashboardViewModel(
                 activeBudgets = active,
                 hasAnyBudget = statuses.isNotEmpty(),
                 recent = recent,
-                overspent = walletList.filter { !it.wallet.isArchived && it.overdrawn > 0 },
             )
         }
     }

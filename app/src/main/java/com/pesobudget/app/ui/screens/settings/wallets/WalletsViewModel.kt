@@ -21,8 +21,6 @@ data class WalletsUiState(
     val showArchived: Boolean,
     val archivedCount: Int,
     val blocked: ArchiveBlocked?,
-    /** Why an archive was refused for a reason other than the balance. */
-    val notice: String?,
 )
 
 class WalletsViewModel(
@@ -30,22 +28,19 @@ class WalletsViewModel(
     private val repository: WalletRepository,
 ) : ViewModel() {
     private val blocked = MutableStateFlow<ArchiveBlocked?>(null)
-    private val notice = MutableStateFlow<String?>(null)
 
     private val loader = Loader(viewModelScope) {
         combine(
             repository.observeAll(),
             handle.getStateFlow(SHOW_ARCHIVED, false),
             blocked,
-            notice,
-        ) { all, showArchived, blocked, notice ->
+        ) { all, showArchived, blocked ->
             WalletsUiState(
                 wallets = all.filter { showArchived || !it.wallet.isArchived },
                 summary = all.summary(),
                 showArchived = showArchived,
                 archivedCount = all.count { it.wallet.isArchived },
                 blocked = blocked,
-                notice = notice,
             )
         }
     }
@@ -71,14 +66,8 @@ class WalletsViewModel(
                     isDebt = wallet.wallet.type == WalletType.DEBT,
                     hasOtherWallet = all.any { it.wallet.id != id && !it.wallet.isArchived },
                 )
-            } else if (error is AppError.WalletHasBuckets) {
-                notice.value = error.message
             }
         }
-    }
-
-    fun dismissNotice() {
-        notice.value = null
     }
 
     fun dismissBlocked() {

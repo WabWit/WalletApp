@@ -28,6 +28,7 @@ import com.pesobudget.app.ui.screens.statistics.StatisticsUiState
 import com.pesobudget.app.ui.screens.statistics.StatsFilter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -149,7 +150,6 @@ class HiddenFromStatsTest {
         val card = repo.wallet("Card", -50_000, WalletType.DEBT)
         val food = repo.category("Food")
         val salary = repo.category("Salary", CategoryType.INCOME)
-        repo.buckets.create(bank, "Emergency", 100_000).value()
         repo.budgets.save(
             BudgetInput(
                 categoryId = food,
@@ -196,11 +196,11 @@ class HiddenFromStatsTest {
         assertEquals(990_000, repo.balance(bank))
         assertEquals(-55_000, repo.balance(card))
         val summary = repo.wallets.getAll().summary()
-        assertEquals(890_000, summary.available)
-        assertEquals(299_000, summary.savings)
+        assertEquals(990_000, summary.available)
+        assertEquals(199_000, summary.savings)
         assertEquals(55_000, summary.totalDebt)
         assertEquals(1_134_000, summary.netWorth)
-        assertEquals(876_000, safeToSpend())
+        assertEquals(976_000, safeToSpend())
 
         // Hiding a new expense still consumes the budget as it is saved.
         hide(repo.draft(bank, food, 4_000))
@@ -482,19 +482,25 @@ class HiddenFromStatsTest {
         assertTrue(repo.db.backupDao().transactions().isNotEmpty())
         assertTrue(repo.db.backupDao().transactions().none { it.excludedFromStatistics })
 
-        // Version 2, with savings buckets and no flag.
+        // Version 2: a savings buckets array that is ignored, and no flag.
         val bank = repo.wallet("Spare", 10_000)
-        repo.buckets.create(bank, "Emergency", 500).value()
         val data = snapshot()
         val balances = repo.balancesByName()
         val version2 = JSONObject(BackupFormat.encode(data, 0)).apply {
             put("version", 2)
+            put(
+                "savingsBuckets",
+                JSONArray().put(
+                    JSONObject()
+                        .put("id", 1).put("walletId", bank).put("name", "Emergency")
+                        .put("amount", 500).put("createdAt", 1).put("updatedAt", 1),
+                ),
+            )
             val rows = getJSONArray("transactions")
             for (i in 0 until rows.length()) {
                 rows.getJSONObject(i).remove("excludedFromStatistics")
             }
         }.toString()
-        repo.buckets.delete(data.savingsBuckets.single().id)
         val spending = data.categories.first { it.type == CategoryType.EXPENSE }.id
         repo.save(repo.draft(bank, spending, 100))
         setHidden(
@@ -513,35 +519,6 @@ class HiddenFromStatsTest {
             getJSONArray("transactions").getJSONObject(0).remove("excludedFromStatistics")
         }.toString()
         assertTrue(prepare(missing) is Outcome.Failure)
-    }
-
-    @Test
-    fun hiddenExpenseDoesNotConsumeSavingsBucket() = runBlocking {
-        val bank = repo.wallet("Bank", 2_000_000, WalletType.BANK)
-        val food = repo.category("Food")
-        repo.buckets.create(bank, "Emergency", 1_000_000).value()
-        val stored = repo.buckets.getForWallet(bank)
-        suspend fun row() = repo.wallets.get(bank)!!
-
-        val first = hide(repo.draft(bank, food, 300_000))
-
-        assertEquals(stored, repo.buckets.getForWallet(bank))
-        assertEquals(1_000_000, row().saved)
-        assertEquals(0, row().overdrawn)
-        assertEquals(700_000, repo.wallets.getAll().summary().available)
-
-        // Past the unreserved money, the bucket itself is still untouched; only the part
-        // the balance covers shrinks, exactly as for an expense that is shown.
-        val second = hide(repo.draft(bank, food, 900_000))
-        assertEquals(stored, repo.buckets.getForWallet(bank))
-        assertEquals(800_000, row().saved)
-        assertEquals(200_000, row().overdrawn)
-        val whileHidden = row() to repo.wallets.getAll().summary()
-
-        setHidden(first, false)
-        setHidden(second, false)
-        assertEquals(whileHidden, row() to repo.wallets.getAll().summary())
-        assertEquals(stored, repo.buckets.getForWallet(bank))
     }
 
     private suspend fun history(filter: TransactionFilter): List<Long> {
@@ -563,7 +540,7 @@ class HiddenFromStatsTest {
         val dao = repo.db.backupDao()
         return BackupData(
             dao.wallets(), dao.categories(), dao.tags(), dao.transactions(), dao.splits(),
-            dao.splitTags(), dao.attachments(), dao.budgets(), dao.savingsBuckets(),
+            dao.splitTags(), dao.attachments(), dao.budgets(),
         )
     }
 
@@ -591,12 +568,9 @@ class HiddenFromStatsTest {
         val MONEY_SOURCES = listOf(
             "data/dao/WalletDao.kt",
             "data/dao/BudgetDao.kt",
-            "data/dao/SavingsBucketDao.kt",
             "data/repository/WalletRepository.kt",
             "data/repository/BudgetRepository.kt",
-            "data/repository/SavingsBucketRepository.kt",
             "domain/money/WalletBalance.kt",
-            "domain/money/Earmark.kt",
             "domain/usecase/BudgetMath.kt",
             "ui/screens/dashboard/DashboardViewModel.kt",
         )

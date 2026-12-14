@@ -68,7 +68,7 @@ import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.collectImmediately
 import com.pesobudget.app.ui.components.rememberFormats
 import com.pesobudget.app.ui.components.walletBalanceStyled
-import com.pesobudget.app.ui.components.walletChoiceStyled
+import com.pesobudget.app.ui.components.walletBalanceStyled
 import java.time.Instant
 import java.time.LocalDateTime
 
@@ -133,16 +133,6 @@ fun AddEditScreen(
                         FormFields(ui, viewModel, onCreateCategory)
                     }
                     SaveBar(ui, viewModel::save)
-                }
-                ui.flags.confirmSavedMoney?.let { spent ->
-                    ConfirmDialog(
-                        title = "Spend saved money?",
-                        message = "This will spend ${Money.format(spent)} of your saved money. " +
-                            "Continue?",
-                        confirmLabel = "Continue",
-                        onConfirm = viewModel::confirmSpending,
-                        onDismiss = viewModel::cancelSpending,
-                    )
                 }
                 ui.flags.confirm?.let { warning ->
                     ConfirmDialog(
@@ -343,7 +333,12 @@ private fun WalletPicker(
     onSelect: (Long) -> Unit,
 ) {
     val choices = ui.walletChoices(selected)
-    val styled = choices.associate { item -> item.wallet.id to walletChoiceStyled(item) }
+    val styled = choices.associate { item ->
+        item.wallet.id to buildAnnotatedString {
+            append("${item.wallet.name} · ")
+            append(walletBalanceStyled(item.wallet.type, item.balance))
+        }
+    }
     DropdownField(
         label = label,
         selected = choices.find { it.wallet.id == selected },

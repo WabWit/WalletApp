@@ -2,6 +2,8 @@ package com.pesobudget.app.data.repository
 
 import androidx.room.withTransaction
 import com.pesobudget.app.data.database.AppDatabase
+import com.pesobudget.app.data.entity.CustomTotalTypeCrossRef
+import com.pesobudget.app.data.entity.CustomTotalWalletCrossRef
 import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.Outcome
 import kotlinx.coroutines.Dispatchers
@@ -182,12 +184,23 @@ class BackupRepository(
             splitTags = dao.splitTags(),
             attachments = dao.attachments(),
             budgets = dao.budgets(),
-            savingsBuckets = dao.savingsBuckets(),
+            customTotals = dao.customTotalTypes().groupBy({ it.totalId }, { it.walletType })
+                .let { types ->
+                    val wallets = dao.customTotalWallets().groupBy({ it.totalId }, { it.walletId })
+                    dao.customTotals().map {
+                        CustomTotalBackup(
+                            total = it,
+                            types = types[it.id].orEmpty(),
+                            walletIds = wallets[it.id].orEmpty(),
+                        )
+                    }
+                },
         )
     }
 
     private suspend fun replaceAll(data: BackupData) {
         val dao = db.backupDao()
+        dao.deleteCustomTotals()
         dao.deleteTransactions()
         dao.deleteBudgets()
         dao.deleteCategories()
@@ -200,7 +213,13 @@ class BackupRepository(
         dao.insertSplitTags(data.splitTags)
         dao.insertAttachments(data.attachments)
         dao.insertBudgets(data.budgets)
-        dao.insertSavingsBuckets(data.savingsBuckets)
+        dao.insertCustomTotals(data.customTotals.map { it.total })
+        dao.insertCustomTotalTypes(
+            data.customTotals.flatMap { c -> c.types.map { CustomTotalTypeCrossRef(c.total.id, it) } },
+        )
+        dao.insertCustomTotalWallets(
+            data.customTotals.flatMap { c -> c.walletIds.map { CustomTotalWalletCrossRef(c.total.id, it) } },
+        )
     }
 
     private fun summary(data: BackupData, createdAt: Long, receipts: Int, missing: Int) =

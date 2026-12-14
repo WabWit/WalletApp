@@ -9,7 +9,7 @@ import com.pesobudget.app.data.repository.BudgetRepository
 import com.pesobudget.app.data.repository.CategoryInput
 import com.pesobudget.app.data.repository.CategoryRepository
 import com.pesobudget.app.data.repository.CsvRepository
-import com.pesobudget.app.data.repository.SavingsBucketRepository
+import com.pesobudget.app.data.repository.CustomTotalRepository
 import com.pesobudget.app.data.repository.SetupRepository
 import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.TransactionInput
@@ -33,12 +33,12 @@ class TestRepositories(val db: AppDatabase = TestData.database()) {
     val time = TimeSource({ at("2026-11-28T12:00").let(java.time.Instant::ofEpochMilli) }, { zone })
     val store = AttachmentStore(context)
     val wallets = WalletRepository(db, time)
-    val buckets = SavingsBucketRepository(db, time)
     val categories = CategoryRepository(db)
     val transactions = TransactionRepository(db, store, time)
     val budgets = BudgetRepository(db, time)
     val setup = SetupRepository(db, wallets, categories)
     val csv = CsvRepository(db, store, time)
+    val customTotals = CustomTotalRepository(db, time)
     val backups = BackupRepository(db, store, time, context.cacheDir)
 
     fun at(dateTime: String): Long =

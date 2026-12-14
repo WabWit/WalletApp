@@ -37,3 +37,45 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * Removes the savings buckets table and with it the buckets on the device, and adds the three
+ * custom totals tables. Wallets, transactions and every other table are not touched; balances
+ * never depended on buckets, and no custom total holds a balance.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `savings_buckets`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `custom_totals` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL COLLATE NOCASE, `mode` TEXT NOT NULL, " +
+                "`sortOrder` INTEGER NOT NULL, `isVisible` INTEGER NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_totals_name` " +
+                "ON `custom_totals` (`name`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `custom_total_types` (" +
+                "`totalId` INTEGER NOT NULL, `walletType` TEXT NOT NULL, " +
+                "PRIMARY KEY(`totalId`, `walletType`), " +
+                "FOREIGN KEY(`totalId`) REFERENCES `custom_totals`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `custom_total_wallets` (" +
+                "`totalId` INTEGER NOT NULL, `walletId` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`totalId`, `walletId`), " +
+                "FOREIGN KEY(`totalId`) REFERENCES `custom_totals`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`walletId`) REFERENCES `wallets`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_custom_total_wallets_walletId` " +
+                "ON `custom_total_wallets` (`walletId`)",
+        )
+    }
+}
