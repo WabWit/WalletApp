@@ -41,36 +41,6 @@ jobs:
           if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
           ./gradlew $tasks --stacktrace 2>&1 | tee build.log
 
-      # Temporary: Room writes the schema during the build; encoded to survive log masking.
-      - name: Show database schema files that are not committed
-        if: always()
-        run: |
-          ./gradlew :app:kspDebugKotlin --rerun --no-build-cache --quiet || true
-          if [ -n "$(git status --porcelain -- app/schemas)" ]; then
-            git status --porcelain -- app/schemas
-            echo "SCHEMA-BEGIN"
-            tar -czf - app/schemas | base64 -w 120
-            echo "SCHEMA-END"
-          fi
-
-      # Temporary: one line per test class, and every failure.
-      - name: Show test results
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          total = failed = skipped = 0
-          for f in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
-              r = ET.parse(f).getroot()
-              t, fl, e, sk = (int(r.get(k, 0)) for k in ('tests', 'failures', 'errors', 'skipped'))
-              total += t; failed += fl + e; skipped += sk
-              print('CLASS', r.get('name'), t, fl + e)
-              for c in r.iter('testcase'):
-                  if c.find('failure') is not None or c.find('error') is not None:
-                      print('CASE FAILED', c.get('classname'), c.get('name'))
-          print('TEST TOTAL', total, 'failed', failed, 'skipped', skipped)
-          PY
-
       - name: Remove signing files
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"
