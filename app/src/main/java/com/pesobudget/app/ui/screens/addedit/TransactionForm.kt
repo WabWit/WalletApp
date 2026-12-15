@@ -2,13 +2,13 @@ package com.pesobudget.app.ui.screens.addedit
 
 import android.os.Parcelable
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.entity.allSplitsHidden
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.repository.AttachmentRef
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
-import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.money.Money
 import kotlinx.parcelize.Parcelize
@@ -21,6 +21,11 @@ data class SplitForm(
     val amount: String = "",
     val note: String = "",
     val tagIds: List<Long> = emptyList(),
+    /**
+     * Hidden from Statistics while the transaction as a whole is not: carried from a
+     * transaction that has only some splits hidden, so editing it does not show them again.
+     */
+    val hidden: Boolean = false,
 ) : Parcelable
 
 @Parcelize
@@ -44,7 +49,7 @@ data class TransactionForm(
     val splits: List<SplitForm> = listOf(SplitForm(0)),
     val attachments: List<AttachmentForm> = emptyList(),
     val nextKey: Int = 1,
-    /** Kept while Transfer is selected, but a transfer is never saved with it. */
+    /** Hides every split. Kept while Transfer is selected, which has no splits to hide. */
     val excludedFromStatistics: Boolean = false,
 ) : Parcelable {
 
@@ -65,7 +70,6 @@ data class TransactionForm(
             feePayer = feePayer,
             note = note,
             splits = drafts,
-            excludedFromStatistics = excludedFromStatistics && type.canBeHidden,
         )
     }
 
@@ -119,13 +123,17 @@ data class TransactionForm(
     }
 
     private fun SplitForm.toDraft(value: Long?) =
-        SplitDraft(categoryId, value, note, tagIds.toSet())
+        SplitDraft(
+            categoryId, value, note, tagIds.toSet(),
+            excludedFromStatistics = excludedFromStatistics || hidden,
+        )
 
     companion object {
         private const val NO_WALLET = -1L
 
         fun from(details: TransactionWithDetails): TransactionForm {
             val t = details.transaction
+            val allHidden = details.allSplitsHidden
             val splits = details.orderedSplits().mapIndexed { index, s ->
                 SplitForm(
                     key = index,
@@ -133,6 +141,7 @@ data class TransactionForm(
                     amount = Money.toPlain(s.split.amount),
                     note = s.split.note.orEmpty(),
                     tagIds = s.tags.map { it.id },
+                    hidden = !allHidden && s.split.excludedFromStatistics,
                 )
             }
             return TransactionForm(
@@ -150,7 +159,7 @@ data class TransactionForm(
                     .sortedWith(compareBy({ it.createdAt }, { it.id }))
                     .map { AttachmentForm(it.id, it.localPath, it.mimeType) },
                 nextKey = maxOf(splits.size, 1),
-                excludedFromStatistics = t.excludedFromStatistics,
+                excludedFromStatistics = allHidden,
             )
         }
     }

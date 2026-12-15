@@ -92,8 +92,7 @@ class MigrationTest {
             )
             val paid = db.backupDao().transactions().single()
             assertEquals("paid", paid.note)
-            assertFalse(paid.excludedFromStatistics)
-            assertEquals(4, db.openHelper.readableDatabase.version)
+            assertEquals(5, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
 
             val summary = repo.wallets.getAll().summary()
@@ -138,18 +137,18 @@ class MigrationTest {
                 TransactionEntity(
                     id = 7, type = TransactionType.EXPENSE, dateTime = 10, walletId = 1,
                     amount = 25_000, note = "rice", createdAt = 10, updatedAt = 11,
-                    excludedFromStatistics = false,
                 ),
                 db.backupDao().transactions().single(),
             )
             assertEquals(25_000, db.backupDao().splits().single().amount)
+            assertFalse(db.backupDao().splits().single().excludedFromStatistics)
             assertEquals(mapOf("Bank" to 1_975_000L), repo.balancesByName())
-            assertEquals(4, db.openHelper.readableDatabase.version)
+            assertEquals(5, db.openHelper.readableDatabase.version)
             // The bucket this version held is gone with its table.
             assertFalse("savings_buckets" in tableNames(db))
 
             repo.transactions.setExcludedFromStatistics(7, true).value()
-            assertTrue(db.backupDao().transactions().single().excludedFromStatistics)
+            assertTrue(db.backupDao().splits().single().excludedFromStatistics)
             assertEquals(mapOf("Bank" to 1_975_000L), repo.balancesByName())
         } finally {
             db.close()
@@ -188,7 +187,7 @@ class MigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(4, db.openHelper.readableDatabase.version)
+            assertEquals(5, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
             assertTrue(
                 tableNames(db).containsAll(
@@ -202,7 +201,8 @@ class MigrationTest {
             )
             val kept = db.backupDao().transactions().single()
             assertEquals("rice", kept.note)
-            assertTrue(kept.excludedFromStatistics)
+            // The flag the transaction had is now on its only split.
+            assertTrue(db.backupDao().splits().single().excludedFromStatistics)
             assertEquals(25_000, db.backupDao().splits().single().amount)
             assertEquals(listOf("Bank", "Ipon"), db.backupDao().wallets().map { it.name })
             val summary = repo.wallets.getAll().summary()
@@ -217,6 +217,122 @@ class MigrationTest {
                 ),
             ).value()
             assertEquals(2_475_000, repo.customTotals.totalValue(total))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migration4To5CopiesTransactionFlagToAllSplits() = runBlocking {
+        createDatabase(4) {
+            execSQL(
+                "INSERT INTO wallets (id, name, type, initialBalance, color, icon, " +
+                    "isArchived, sortOrder, createdAt) VALUES " +
+                    "(1, 'Bank', 'BANK', 2000000, 1, 'bank', 0, 0, 5), " +
+                    "(2, 'Cash', 'CASH', 100000, 1, 'cash', 0, 1, 6)",
+            )
+            execSQL(
+                "INSERT INTO categories (id, name, type, icon, color, isArchived, sortOrder) " +
+                    "VALUES (1, 'Food', 'EXPENSE', 'food', 1, 0, 0), " +
+                    "(2, 'Bills', 'EXPENSE', 'bills', 1, 0, 1), " +
+                    "(3, 'Salary', 'INCOME', 'pay', 1, 0, 0)",
+            )
+            execSQL("INSERT INTO tags (id, categoryId, name) VALUES (1, 1, 'lunch')")
+            val columns = "(id, type, dateTime, walletId, toWalletId, amount, feeAmount, " +
+                "feePayer, note, createdAt, updatedAt, excludedFromStatistics)"
+            execSQL(
+                "INSERT INTO transactions $columns VALUES " +
+                    // Hidden, with two splits.
+                    "(7, 'EXPENSE', 10, 1, NULL, 25000, 0, 'SOURCE', 'split', 10, 11, 1), " +
+                    // Shown.
+                    "(8, 'EXPENSE', 20, 1, NULL, 4000, 0, 'SOURCE', 'shown', 20, 21, 0), " +
+                    // Hidden income.
+                    "(9, 'INCOME', 30, 2, NULL, 90000, 0, 'SOURCE', 'pay', 30, 31, 1), " +
+                    // A transfer, which has no splits.
+                    "(10, 'TRANSFER', 40, 1, 2, 5000, 100, 'SOURCE', 'move', 40, 41, 0), " +
+                    // Created and deleted again: ids up to here have been used.
+                    "(20, 'EXPENSE', 50, 1, NULL, 1, 0, 'SOURCE', NULL, 50, 51, 0)",
+            )
+            execSQL("DELETE FROM transactions WHERE id = 20")
+            execSQL(
+                "INSERT INTO transaction_splits (id, transactionId, categoryId, amount, " +
+                    "note, sortOrder) VALUES (3, 7, 1, 10000, 'rice', 0), " +
+                    "(4, 7, 2, 15000, NULL, 1), (5, 8, 1, 4000, NULL, 0), " +
+                    "(6, 9, 3, 90000, NULL, 0)",
+            )
+            execSQL("INSERT INTO split_tag_cross_ref (splitId, tagId) VALUES (3, 1)")
+            execSQL(
+                "INSERT INTO attachments (id, transactionId, localPath, mimeType, createdAt) " +
+                    "VALUES (1, 7, 'receipts/a.jpg', 'image/jpeg', 12)",
+            )
+        }
+
+        val db = AppDatabase.create(context)
+        try {
+            val repo = TestRepositories(db)
+            val sqlite = db.openHelper.readableDatabase
+            assertEquals(5, sqlite.version)
+
+            // Every split has the flag its transaction had; nothing else about it changed.
+            assertEquals(
+                mapOf(3L to true, 4L to true, 5L to false, 6L to true),
+                db.backupDao().splits().associate { it.id to it.excludedFromStatistics },
+            )
+            assertEquals(
+                listOf(10_000L, 15_000L, 4_000L, 90_000L),
+                db.backupDao().splits().map { it.amount },
+            )
+            assertEquals("rice", db.backupDao().splits().first { it.id == 3L }.note)
+
+            // The transactions, their children and their wallets are all still there.
+            assertEquals(
+                listOf(7L, 8L, 9L, 10L),
+                db.backupDao().transactions().map { it.id },
+            )
+            assertEquals(
+                TransactionEntity(
+                    id = 10, type = TransactionType.TRANSFER, dateTime = 40, walletId = 1,
+                    toWalletId = 2, amount = 5_000, feeAmount = 100, note = "move",
+                    createdAt = 40, updatedAt = 41,
+                ),
+                db.backupDao().transactions().last(),
+            )
+            assertEquals(listOf(3L to 1L), db.backupDao().splitTags().map { it.splitId to it.tagId })
+            assertEquals(listOf(7L), db.backupDao().attachments().map { it.transactionId })
+
+            // The column is gone from transactions, with its indices and foreign keys kept.
+            val columnNames = sqlite.query("PRAGMA table_info(`transactions`)").use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(1) else null }.toList()
+            }
+            assertFalse("excludedFromStatistics" in columnNames)
+            val indexNames = sqlite.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions'",
+            ).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toSet() }
+            assertTrue(
+                indexNames.toString(),
+                indexNames.containsAll(
+                    setOf(
+                        "index_transactions_dateTime", "index_transactions_walletId",
+                        "index_transactions_toWalletId", "index_transactions_type_dateTime",
+                    ),
+                ),
+            )
+            val foreignKeys = sqlite.query("PRAGMA foreign_key_list(`transactions`)").use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(2) to c.getString(6) else null }
+                    .toList()
+            }
+            assertEquals(listOf("wallets" to "RESTRICT", "wallets" to "RESTRICT"), foreignKeys)
+
+            // Ids already handed out are not handed out again, and the new table works.
+            val food = db.backupDao().categories().first { it.name == "Food" }.id
+            val next = repo.save(repo.draft(1, food, 100))
+            assertEquals(21L, next)
+            // Cascades from a transaction to its splits still work after the rebuild.
+            repo.transactions.delete(7).value()
+            assertEquals(listOf(5L, 6L), db.backupDao().splits().map { it.id }.take(2))
+            assertEquals(3, db.backupDao().splits().size)
+            assertEquals(emptyList<Any>(), db.backupDao().attachments())
+            assertEquals(emptyList<Any>(), db.backupDao().splitTags())
         } finally {
             db.close()
         }

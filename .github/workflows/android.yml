@@ -41,6 +41,13 @@ jobs:
           if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
           ./gradlew $tasks --stacktrace 2>&1 | tee build.log
 
+      - name: TEMP print exported schema
+        if: always()
+        run: |
+          echo "SCHEMA-BEGIN"
+          cat app/schemas/com.pesobudget.app.data.database.AppDatabase/5.json || echo "no 5.json"
+          echo "SCHEMA-END"
+
       - name: Remove signing files
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"

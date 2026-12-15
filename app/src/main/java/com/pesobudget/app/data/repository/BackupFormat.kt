@@ -16,7 +16,6 @@ import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
-import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.CustomTotalRules
 import org.json.JSONArray
@@ -51,17 +50,20 @@ class BackupException(message: String) : Exception(message)
 object BackupFormat {
     const val FORMAT = "pesobudget-backup"
     /**
-     * Written by this app. Version 3 added `excludedFromStatistics` to each transaction, and
-     * version 4 the `customTotals` array.
+     * Written by this app. Version 3 added `excludedFromStatistics` to each transaction,
+     * version 4 the `customTotals` array, and version 5 moved the flag from the transaction to
+     * each of its splits. Restoring an older version gives every split the flag its
+     * transaction had.
      * Arrays that a document has and this build does not know, such as the `savingsBuckets` of
      * a version 2 document, are ignored on restore.
      */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** The oldest version that can still be restored. */
     private const val OLDEST_VERSION = 1
     private const val HIDDEN_SINCE = 3
     private const val CUSTOM_TOTALS_SINCE = 4
+    private const val PER_SPLIT_SINCE = 5
     const val JSON_ENTRY = "backup.json"
 
     /** Receipt files sit directly in `receipts/`; nothing else is accepted. */
@@ -94,7 +96,6 @@ object BackupFormat {
                 "walletId" to it.walletId, "toWalletId" to it.toWalletId, "amount" to it.amount,
                 "feeAmount" to it.feeAmount, "feePayer" to it.feePayer.name, "note" to it.note,
                 "createdAt" to it.createdAt, "updatedAt" to it.updatedAt,
-                "excludedFromStatistics" to it.excludedFromStatistics,
             )
         })
         .put("splits", array(data.splits) {
@@ -102,6 +103,7 @@ object BackupFormat {
                 "id" to it.id, "transactionId" to it.transactionId,
                 "categoryId" to it.categoryId, "amount" to it.amount, "note" to it.note,
                 "sortOrder" to it.sortOrder,
+                "excludedFromStatistics" to it.excludedFromStatistics,
             )
         })
         .put("splitTags", array(data.splitTags) {
@@ -143,6 +145,7 @@ object BackupFormat {
             if (version !in OLDEST_VERSION.toLong()..VERSION.toLong()) {
                 throw BackupException("This backup was made by a different version of the app.")
             }
+            val hiddenTransactions = mutableSetOf<Long>()
             val data = BackupData(
                 wallets = root.rows("wallets") {
                     WalletEntity(
@@ -173,9 +176,13 @@ object BackupFormat {
                 },
                 transactions = root.rows("transactions") {
                     val type = it.enum<TransactionType>("type")
-                    // An older backup has no flag: everything in it is shown.
-                    val excluded =
-                        version >= HIDDEN_SINCE && it.boolean("excludedFromStatistics")
+                    // Before version 5 the flag belonged to the transaction; it moves down
+                    // to its splits below. A backup before version 3 has none: all shown.
+                    if (version in HIDDEN_SINCE until PER_SPLIT_SINCE &&
+                        type != TransactionType.TRANSFER && it.boolean("excludedFromStatistics")
+                    ) {
+                        hiddenTransactions += it.long("id")
+                    }
                     TransactionEntity(
                         id = it.long("id"),
                         type = type,
@@ -188,7 +195,6 @@ object BackupFormat {
                         note = if (it.isNull("note")) null else it.string("note"),
                         createdAt = it.long("createdAt"),
                         updatedAt = it.long("updatedAt"),
-                        excludedFromStatistics = excluded && type.canBeHidden,
                     )
                 },
                 splits = root.rows("splits") {
@@ -199,6 +205,11 @@ object BackupFormat {
                         amount = it.long("amount"),
                         note = if (it.isNull("note")) null else it.string("note"),
                         sortOrder = it.int("sortOrder"),
+                        excludedFromStatistics = if (version >= PER_SPLIT_SINCE) {
+                            it.boolean("excludedFromStatistics")
+                        } else {
+                            it.long("transactionId") in hiddenTransactions
+                        },
                     )
                 },
                 splitTags = root.rows("splitTags") {

@@ -24,18 +24,19 @@ object CsvImportPlanner {
      * the file holds it three times, one is added.
      *
      * Being hidden from statistics does not make a different transaction, so an older file
-     * cannot duplicate a hidden one. Rows that also agree on that flag are paired first.
+     * cannot duplicate one with hidden splits. Rows whose splits also agree on that flag are
+     * paired first.
      */
     fun newForMerge(
         existing: List<CsvTransaction>,
         incoming: List<CsvTransaction>,
     ): List<CsvTransaction> {
-        val sameFlag = existing.groupingBy { it.identity() to it.excludedFromStatistics }
+        val sameFlag = existing.groupingBy { it.identity() to it.hiddenFlags() }
             .eachCount().toMutableMap()
         val remaining = existing.groupingBy { it.identity() }.eachCount().toMutableMap()
         return incoming
             .filterNot {
-                val matched = sameFlag.take(it.identity() to it.excludedFromStatistics)
+                val matched = sameFlag.take(it.identity() to it.hiddenFlags())
                 if (matched) remaining.take(it.identity())
                 matched
             }
@@ -73,6 +74,8 @@ object CsvImportPlanner {
 
         return MissingReferences(wallets, missingCategories)
     }
+
+    private fun CsvTransaction.hiddenFlags(): List<Boolean> = splits.map { it.excludedFromStatistics }
 
     private fun CsvTransaction.identity(): List<Any?> = listOf(
         dateTime,

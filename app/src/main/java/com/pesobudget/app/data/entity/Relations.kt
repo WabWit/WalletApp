@@ -32,6 +32,14 @@ data class TransactionWithDetails(
     val attachments: List<AttachmentEntity>,
 )
 
+/** Some split is left out of Statistics. A transfer has no splits, so it never is. */
+val TransactionWithDetails.anySplitHidden: Boolean
+    get() = splits.any { it.split.excludedFromStatistics }
+
+/** Every split is left out of Statistics. False for a transfer, which has none. */
+val TransactionWithDetails.allSplitsHidden: Boolean
+    get() = splits.isNotEmpty() && splits.all { it.split.excludedFromStatistics }
+
 /** Splits in the order the user entered them. */
 fun TransactionWithDetails.orderedSplits(): List<SplitWithDetails> =
     splits.sortedWith(compareBy({ it.split.sortOrder }, { it.split.id }))

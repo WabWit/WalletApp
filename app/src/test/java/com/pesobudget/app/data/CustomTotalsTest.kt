@@ -278,6 +278,11 @@ class CustomTotalsTest {
         val v3 = JSONObject(current).apply {
             put("version", 3)
             remove("customTotals")
+            // Before version 5 the flag sat on the transaction, not on its splits.
+            val splits = getJSONArray("splits")
+            for (i in 0 until splits.length()) splits.getJSONObject(i).remove("excludedFromStatistics")
+            val rows = getJSONArray("transactions")
+            for (i in 0 until rows.length()) rows.getJSONObject(i).put("excludedFromStatistics", false)
         }
         val v2 = JSONObject(v3.toString()).apply {
             put("version", 2)

@@ -39,6 +39,13 @@ interface TransactionDao {
     @Insert
     suspend fun insertSplit(split: SplitEntity): Long
 
+    /** Sets the flag on the splits that do not have it yet; returns how many changed. */
+    @Query(
+        "UPDATE transaction_splits SET excludedFromStatistics = :excluded " +
+            "WHERE transactionId = :transactionId AND excludedFromStatistics != :excluded",
+    )
+    suspend fun setSplitsExcluded(transactionId: Long, excluded: Boolean): Int
+
     @Query("DELETE FROM transaction_splits WHERE transactionId = :transactionId")
     suspend fun deleteSplits(transactionId: Long)
 

@@ -58,9 +58,10 @@ class TestRepositories(val db: AppDatabase = TestData.database()) {
         date: String = "2026-11-28T09:00",
         note: String? = null,
         tagIds: Set<Long> = emptySet(),
+        hidden: Boolean = false,
     ) = TransactionDraft(
         type = type, dateTime = at(date), walletId = walletId, amount = amount, note = note,
-        splits = listOf(SplitDraft(categoryId, amount, tagIds = tagIds)),
+        splits = listOf(SplitDraft(categoryId, amount, tagIds = tagIds, excludedFromStatistics = hidden)),
     )
 
     fun transfer(

@@ -87,7 +87,7 @@ class HiddenFromStatsFlowTest {
         compose.awaitAmount("expense", "₱150.00")
         compose.awaitGone(button("1 hidden"))
 
-        assertFalse(UiData.latest().transaction.excludedFromStatistics)
+        assertFalse(UiData.latestHidden())
         assertEquals(85_000, UiData.balanceOf(cash))
     }
 
@@ -173,7 +173,7 @@ class HiddenFromStatsFlowTest {
         save()
 
         compose.awaitAmount("available", "₱960.00")
-        assertTrue(UiData.latest().transaction.excludedFromStatistics)
+        assertTrue(UiData.latestHidden())
         assertEquals(96_000, UiData.balanceOf(cash))
         // The dashboard marks it, without a button.
         compose.onNodeWithTag("dashboard").performScrollToNode(mark)
@@ -196,11 +196,11 @@ class HiddenFromStatsFlowTest {
         compose.onNode(markButton).performClick()
         compose.awaitText("Shown in statistics")
         compose.awaitGone(mark)
-        assertFalse(UiData.latest().transaction.excludedFromStatistics)
+        assertFalse(UiData.latestHidden())
 
         compose.tap("Undo")
         compose.await(markButton)
-        assertTrue(UiData.latest().transaction.excludedFromStatistics)
+        assertTrue(UiData.latestHidden())
 
         fun filterBy(choice: String) {
             compose.tapDescribed("Filters", substring = true)

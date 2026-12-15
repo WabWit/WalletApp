@@ -207,9 +207,11 @@ class TransactionQueryTest {
                     },
                 )
             }
-            // The repository never hides a transfer, so neither does the expectation.
-            val hidden = draft.type != TransactionType.TRANSFER && random.nextInt(3) == 0
-            val marked = draft.copy(excludedFromStatistics = hidden)
+            // A transfer has no splits to hide. Other splits are hidden one by one, so some
+            // transactions are partly hidden.
+            val marked = draft.copy(
+                splits = draft.splits.map { it.copy(excludedFromStatistics = random.nextInt(3) == 0) },
+            )
             repo.save(marked) to marked
         }
         // Start from this test's own rows only.
@@ -260,8 +262,10 @@ class TransactionQueryTest {
                             (filter.maxAmount == null || amount <= filter.maxAmount!!) &&
                             when (filter.hidden) {
                                 HiddenFilter.ANY -> true
-                                HiddenFilter.ONLY_HIDDEN -> d.excludedFromStatistics
-                                HiddenFilter.ONLY_SHOWN -> !d.excludedFromStatistics
+                                HiddenFilter.ONLY_HIDDEN ->
+                                    d.splits.any { it.excludedFromStatistics }
+                                HiddenFilter.ONLY_SHOWN ->
+                                    d.splits.none { it.excludedFromStatistics }
                             } &&
                             (text.isEmpty() || words.any { it.contains(text, ignoreCase = true) } ||
                                 (text[0].isDigit() && amounts.any { text in it }))

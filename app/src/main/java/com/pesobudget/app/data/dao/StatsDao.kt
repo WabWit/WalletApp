@@ -19,26 +19,34 @@ data class CategoryTotal(
 )
 
 /**
- * Everything Statistics reads about a period. The totals and chart queries skip transactions
- * hidden from statistics; balance and budget queries elsewhere do not.
+ * Everything Statistics reads about a period. Income, expenses, the category breakdown and the
+ * trend add up splits, and skip the splits hidden from statistics; so a transaction with some
+ * splits hidden counts only for the rest. Balance and budget queries elsewhere do not skip them.
  */
 @Dao
 interface StatsDao {
-    /** With a wallet filter, a transfer fee belongs to whichever wallet paid it. */
+    /**
+     * Income and expenses are the sums of their visible splits. With a wallet filter, a transfer
+     * fee belongs to whichever wallet paid it. A transfer has no splits, so it is never hidden.
+     */
     @Query(
         """
         SELECT
-          COALESCE(SUM(CASE WHEN type = 'INCOME'
-            AND (:walletId IS NULL OR walletId = :walletId) THEN amount ELSE 0 END), 0) AS income,
-          COALESCE(SUM(CASE WHEN type = 'EXPENSE'
-            AND (:walletId IS NULL OR walletId = :walletId) THEN amount ELSE 0 END), 0) AS expense,
-          COALESCE(SUM(CASE WHEN type = 'TRANSFER'
-            AND (:walletId IS NULL
-              OR (feePayer = 'SOURCE' AND walletId = :walletId)
-              OR (feePayer = 'DESTINATION' AND toWalletId = :walletId))
-            THEN feeAmount ELSE 0 END), 0) AS fees
-        FROM transactions
-        WHERE dateTime >= :start AND dateTime < :end AND excludedFromStatistics = 0
+          COALESCE((SELECT SUM(s.amount) FROM transaction_splits s
+            INNER JOIN transactions t ON t.id = s.transactionId
+            WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
+              AND (:walletId IS NULL OR t.walletId = :walletId)
+              AND s.excludedFromStatistics = 0), 0) AS income,
+          COALESCE((SELECT SUM(s.amount) FROM transaction_splits s
+            INNER JOIN transactions t ON t.id = s.transactionId
+            WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
+              AND (:walletId IS NULL OR t.walletId = :walletId)
+              AND s.excludedFromStatistics = 0), 0) AS expense,
+          COALESCE((SELECT SUM(t.feeAmount) FROM transactions t
+            WHERE t.type = 'TRANSFER' AND t.dateTime >= :start AND t.dateTime < :end
+              AND (:walletId IS NULL
+                OR (t.feePayer = 'SOURCE' AND t.walletId = :walletId)
+                OR (t.feePayer = 'DESTINATION' AND t.toWalletId = :walletId))), 0) AS fees
         """,
     )
     fun observeTotals(start: Long, end: Long, walletId: Long?): Flow<PeriodTotals>
@@ -52,43 +60,48 @@ interface StatsDao {
         INNER JOIN categories c ON c.id = s.categoryId
         WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
           AND (:walletId IS NULL OR t.walletId = :walletId)
-          AND t.excludedFromStatistics = 0
+          AND s.excludedFromStatistics = 0
         GROUP BY c.id
         ORDER BY total DESC, c.name
         """,
     )
     fun observeExpenseByCategory(start: Long, end: Long, walletId: Long?): Flow<List<CategoryTotal>>
 
+    /** One row per visible expense split, for the trend chart. */
     @Query(
         """
-        SELECT dateTime, type, amount FROM transactions
-        WHERE type = 'EXPENSE' AND dateTime >= :start AND dateTime < :end
-          AND (:walletId IS NULL OR walletId = :walletId)
-          AND excludedFromStatistics = 0
+        SELECT t.dateTime AS dateTime, t.type AS type, s.amount AS amount
+        FROM transaction_splits s
+        INNER JOIN transactions t ON t.id = s.transactionId
+        WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
+          AND (:walletId IS NULL OR t.walletId = :walletId)
+          AND s.excludedFromStatistics = 0
         """,
     )
     fun observeExpenses(start: Long, end: Long, walletId: Long?): Flow<List<AmountRow>>
 
-    /** How many expenses and income the queries above are skipping. */
+    /** How many splits of expenses and income the queries above are skipping. */
     @Query(
         """
-        SELECT COUNT(*) FROM transactions
-        WHERE excludedFromStatistics = 1 AND type IN ('EXPENSE', 'INCOME')
-          AND dateTime >= :start AND dateTime < :end
-          AND (:walletId IS NULL OR walletId = :walletId)
+        SELECT COUNT(*) FROM transaction_splits s
+        INNER JOIN transactions t ON t.id = s.transactionId
+        WHERE s.excludedFromStatistics = 1
+          AND t.dateTime >= :start AND t.dateTime < :end
+          AND (:walletId IS NULL OR t.walletId = :walletId)
         """,
     )
-    fun observeHiddenCount(start: Long, end: Long, walletId: Long?): Flow<Int>
+    fun observeHiddenSplitCount(start: Long, end: Long, walletId: Long?): Flow<Int>
 
-    /** The transactions [observeHiddenCount] counts, newest first. */
+    /** The transactions that have at least one split [observeHiddenSplitCount] counts. */
     @Transaction
     @Query(
         """
-        SELECT * FROM transactions
-        WHERE excludedFromStatistics = 1 AND type IN ('EXPENSE', 'INCOME')
-          AND dateTime >= :start AND dateTime < :end
-          AND (:walletId IS NULL OR walletId = :walletId)
-        ORDER BY dateTime DESC, id DESC
+        SELECT * FROM transactions t
+        WHERE EXISTS (SELECT 1 FROM transaction_splits s
+            WHERE s.transactionId = t.id AND s.excludedFromStatistics = 1)
+          AND t.dateTime >= :start AND t.dateTime < :end
+          AND (:walletId IS NULL OR t.walletId = :walletId)
+        ORDER BY t.dateTime DESC, t.id DESC
         """,
     )
     fun observeHidden(start: Long, end: Long, walletId: Long?): Flow<List<TransactionWithDetails>>

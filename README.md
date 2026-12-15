@@ -216,12 +216,18 @@ Hiding changes what Statistics adds up and nothing else:
 | | History, its day totals and the dashboard figures |
 | | The current wallet balances chart |
 
+- The flag belongs to each **split**, not to the transaction. A transaction with two splits can
+  have one hidden and one shown: Statistics adds up only the shown splits, so a 50.00 expense
+  with 40.00 of it hidden counts as 10.00 of spending, in its own category only. The editor's
+  switch still hides or shows every split of the transaction at once, and a transaction that
+  has only some splits hidden keeps them as they are when it is edited.
 - Each transaction is hidden on its own. Hiding an income does not hide a related expense.
-- A split transaction is hidden as a whole.
-- Transfers cannot be hidden, so transfer fees are always counted. The repository, CSV import
-  and restore all store a transfer as shown.
-- Statistics shows how many transactions the chosen period and wallet leave out. If all of
-  that period's income and expenses are hidden, it says so instead of drawing empty charts.
+- A transfer has no splits, so there is nothing on it to hide and transfer fees are always
+  counted.
+- The history filters list the transactions with at least one hidden split (*Only hidden*) or with
+  none (*Only shown*).
+- Statistics shows how many splits the chosen period and wallet leave out. If every split of all
+  that period's income and expenses is hidden, it says so instead of drawing empty charts.
 
 ## Dashboard
 
@@ -252,11 +258,13 @@ A custom total is a named sum of wallet balances. It is worked out each time fro
 - **DataStore**: theme choice and whether onboarding is finished.
 - **Receipts**: private files under `files/receipts/`, with thumbnails in `receipts/thumbs/`.
 
-The database is at version 4. Older databases are upgraded in place: `MIGRATION_1_2` and
+The database is at version 5. Older databases are upgraded in place: `MIGRATION_1_2` and
 `MIGRATION_2_3` (which adds `transactions.excludedFromStatistics`, false for every existing
 row) are kept as they were. `MIGRATION_3_4` removes the table that version 2 added for a
-feature this app no longer has and adds the three custom totals tables. Nothing else is
-touched. An older build cannot open an upgraded database, so back up
+feature this app no longer has and adds the three custom totals tables. `MIGRATION_4_5` moves
+the hide-from-statistics flag down to `transaction_splits.excludedFromStatistics`: every split
+gets the value its transaction had, and `transactions` is rebuilt without the column, keeping
+its rows, ids, indices and foreign keys. Nothing else is touched. An older build cannot open an upgraded database, so back up
 before installing a newer build if you may want to go back.
 
 A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
@@ -275,7 +283,7 @@ date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split
 ```
 
   The last column may be left out of both the header and the rows, as in files from earlier
-  builds; every transaction is then shown in statistics.
+  builds; every split is then shown in statistics.
 
 | Column | Meaning |
 |---|---|
@@ -292,11 +300,12 @@ date,time,type,wallet,to_wallet,amount,fee,fee_payer,category,split_amount,split
 | `split_note` | Optional |
 | `tags` | Optional, separated by `\|`; they belong to the row's category |
 | `note` | Optional transaction note |
-| `excluded_from_stats` | `1`, `0`, `true`, `false` or blank (false). Export writes `1` or `0`. Anything else is an invalid row. A transfer is never hidden, whatever it says |
+| `excluded_from_stats` | The split's own flag: `1`, `0`, `true`, `false` or blank (false). Export writes `1` or `0`. Anything else is an invalid row. A transfer has no splits, so it is never hidden, whatever it says |
 
 An expense or income has one row per split. The rows of a split transaction are consecutive,
-repeat the same `date`, `time`, `type`, `wallet`, `amount`, `note` and
-`excluded_from_stats`, and their `split_amount` values add up to `amount`. A transfer is one
+repeat the same `date`, `time`, `type`, `wallet`, `amount` and `note`, and their `split_amount`
+values add up to `amount`. `excluded_from_stats` is the one column that may differ between the
+rows of a split transaction. A transfer is one
 row with the four category and split columns empty.
 
 ```
@@ -335,7 +344,7 @@ backup.json
 receipts/<file name>      one entry per receipt image
 ```
 
-`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`4`), `createdAt`, and one
+`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`5`), `createdAt`, and one
 array per table:
 
 | Array | Fields |
@@ -343,8 +352,8 @@ array per table:
 | `wallets` | `id`, `name`, `type`, `initialBalance`, `color`, `icon`, `isArchived`, `sortOrder`, `createdAt` |
 | `categories` | `id`, `name`, `type`, `icon`, `color`, `isArchived`, `sortOrder` |
 | `tags` | `id`, `categoryId`, `name` |
-| `transactions` | `id`, `type`, `dateTime`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt`, `excludedFromStatistics` |
-| `splits` | `id`, `transactionId`, `categoryId`, `amount`, `note`, `sortOrder` |
+| `transactions` | `id`, `type`, `dateTime`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt` |
+| `splits` | `id`, `transactionId`, `categoryId`, `amount`, `note`, `sortOrder`, `excludedFromStatistics` |
 | `splitTags` | `splitId`, `tagId` |
 | `attachments` | `id`, `transactionId`, `localPath`, `mimeType`, `createdAt` |
 | `budgets` | `id`, `categoryId`, `amount`, `periodType`, `periodLengthDays`, `startDate`, `isActive`, `createdAt` |
@@ -356,7 +365,9 @@ zip entry name. Thumbnails are rebuilt on restore; preferences are not included.
 not encrypted.
 
 A wallet's `type` is `CASH`, `BANK`, `E_WALLET`, `CREDIT`, `SAVINGS`, `DEBT` or `OTHER`.
-Version 1 and 2 backups restore with every transaction shown in statistics. Backups of
+Version 1 and 2 backups restore with every split shown in statistics. Version 3 and 4 backups
+carry the flag on each transaction; restoring one gives every split of that transaction the same
+value (a transfer has no splits). Backups of
 versions 1 to 3 restore with no custom totals and give the same balances as before. Arrays in a version 2 document that this
 build does not know are ignored. A build cannot restore a backup of a newer version than its
 own.
@@ -389,5 +400,5 @@ All tests run on the JVM (`app/src/test`); no device is needed.
 | Folder | Covers |
 |---|---|
 | `domain` | Balances with both fee payers, totals including debt, budget periods and thresholds, safe to spend, split validation, CSV round trip |
-| `data` | Room queries, search and filters, repositories, debt wallets, hiding from statistics, custom totals, the upgrades from database versions 1, 2 and 3, CSV and backup round trips, restoring version 1 to 3 backups (Robolectric) |
+| `data` | Room queries, search and filters, repositories, debt wallets, hiding from statistics, custom totals, the upgrades from database versions 1 to 4, CSV and backup round trips, restoring version 1 to 4 backups (Robolectric) |
 | `ui` | The real app driven through its screens, accessibility names and touch targets, large text (Robolectric, Android 14) |
