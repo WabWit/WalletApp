@@ -858,7 +858,10 @@ class HiddenFromStatsTest {
             val restored = repo.db.backupDao().splits().groupBy { it.transactionId }
             // Every split of the hidden transaction is hidden, and nothing else is.
             assertEquals("v$version", listOf(true, true), restored.getValue(expense).map { it.excludedFromStatistics })
-            assertEquals("v$version", listOf(false), restored.getValue(income).map { it.excludedFromStatistics })
+            assertEquals(
+                "v$version", listOf(false, false, false),
+                restored.getValue(income).map { it.excludedFromStatistics },
+            )
             assertEquals(
                 "v$version", 2,
                 repo.db.backupDao().splits().count { it.excludedFromStatistics },

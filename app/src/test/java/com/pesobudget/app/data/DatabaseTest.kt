@@ -116,10 +116,12 @@ class DatabaseTest {
     fun statsAssignFeesToThePayingWallet() = runBlocking {
         val a = db.wallet("A")
         val b = db.wallet("B")
+        // Income and expenses are added up from their splits, so these need one each.
+        val any = db.category("Any")
         db.rawTransaction(TRANSFER, a, 100, toWalletId = b, fee = 3, payer = FeePayer.SOURCE)
         db.rawTransaction(TRANSFER, a, 100, toWalletId = b, fee = 40, payer = FeePayer.DESTINATION)
-        db.rawTransaction(INCOME, a, 1_000)
-        db.rawTransaction(EXPENSE, b, 250)
+        db.rawTransaction(INCOME, a, 1_000, categoryId = any)
+        db.rawTransaction(EXPENSE, b, 250, categoryId = any)
         val stats = db.statsDao()
         assertEquals(PeriodTotals(1_000, 250, 43), stats.observeTotals(0, 1, null).first())
         assertEquals(PeriodTotals(1_000, 0, 3), stats.observeTotals(0, 1, a).first())
