@@ -76,6 +76,12 @@ interface WalletDao {
     @Query("UPDATE wallets SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun setSortOrder(id: Long, sortOrder: Int)
 
+    @Query("SELECT COUNT(*) FROM transactions WHERE walletId = :id OR toWalletId = :id")
+    suspend fun transactionCount(id: Long): Int
+
+    @Query("DELETE FROM wallets WHERE id = :id")
+    suspend fun delete(id: Long)
+
     @Query("UPDATE wallets SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: Long, archived: Boolean)
 }

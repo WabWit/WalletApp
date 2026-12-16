@@ -96,6 +96,24 @@ class WalletRepository(private val db: AppDatabase, private val time: TimeSource
 
     suspend fun unarchive(id: Long) = dao.setArchived(id, false)
 
+    /**
+     * Only a wallet that nothing refers to can be removed; archiving is the way to retire any
+     * other. A preset that uses the wallet blocks it, and the message names that preset.
+     */
+    suspend fun delete(id: Long): Outcome<Unit> = db.withTransaction {
+        if (dao.getById(id) == null) return@withTransaction invalid("This wallet no longer exists.")
+        if (dao.transactionCount(id) > 0) {
+            return@withTransaction invalid(
+                "This wallet has transactions, so it cannot be deleted. Archive it instead.",
+            )
+        }
+        db.presetDao().firstNameUsingWallet(id)?.let {
+            return@withTransaction Outcome.Failure(AppError.UsedByPreset(it))
+        }
+        dao.delete(id)
+        Outcome.Success(Unit)
+    }
+
     suspend fun reorder(orderedIds: List<Long>) = db.withTransaction {
         orderedIds.forEachIndexed { index, id -> dao.setSortOrder(id, index) }
     }

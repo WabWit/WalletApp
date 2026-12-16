@@ -260,21 +260,45 @@ A custom total is a named sum of wallet balances. It is worked out each time fro
 ## Storage
 
 - **Room** (`pesobudget.db`): `wallets`, `categories`, `tags`, `transactions`,
-  `transaction_splits`, `split_tag_cross_ref`, `attachments`, `budgets`.
+  `transaction_splits`, `split_tag_cross_ref`, `attachments`, `budgets`, `custom_totals` with
+  its two rule tables, and `transaction_presets`, `preset_splits`, `preset_split_tag_cross_ref`.
 - **DataStore**: theme choice and whether onboarding is finished.
 - **Receipts**: private files under `files/receipts/`, with thumbnails in `receipts/thumbs/`.
 
-The database is at version 5. Older databases are upgraded in place: `MIGRATION_1_2` and
+The database is at version 6. Older databases are upgraded in place: `MIGRATION_1_2` and
 `MIGRATION_2_3` (which adds `transactions.excludedFromStatistics`, false for every existing
 row) are kept as they were. `MIGRATION_3_4` removes the table that version 2 added for a
 feature this app no longer has and adds the three custom totals tables. `MIGRATION_4_5` moves
 the hide-from-statistics flag down to `transaction_splits.excludedFromStatistics`: every split
 gets the value its transaction had, and `transactions` is rebuilt without the column, keeping
-its rows, ids, indices and foreign keys. Nothing else is touched. An older build cannot open an upgraded database, so back up
+its rows, ids, indices and foreign keys. `MIGRATION_5_6` only adds the three transaction preset
+tables and their indices. Nothing else is touched. An older build cannot open an upgraded database, so back up
 before installing a newer build if you may want to go back.
 
 A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
 the version and add a migration. There is no destructive fallback.
+
+## Transaction presets
+
+Presets are saved templates for a transaction: a name, a type, a wallet, an amount and a note,
+plus a destination, fee and fee payer for a transfer, or splits for anything else. This
+milestone is the data layer only; no screen shows presets yet.
+
+- A preset's name is trimmed, 1 to 40 characters, and unique ignoring case (English letters).
+- An expense or income preset has at least one split, and its split amounts add up to its amount,
+  as for a transaction. Each split keeps its category, amount, note, tags and its own
+  *hide from statistics* flag. A transfer preset has no splits. A preset that is not a transfer
+  stores no destination and no fee.
+- A wallet or category that a preset uses cannot be deleted: the repository refuses with
+  `Used by preset '<name>'`. Deleting a category that has transactions is still refused as
+  before. The app has no screen that deletes a wallet (a wallet is archived instead), so
+  `WalletRepository.delete` is there for the rule: it also refuses a wallet that has transactions.
+- `PresetRepository` offers `listPresets` (in sort order), `createPreset`, `updatePreset`,
+  `deletePreset`, `reorderPresets` and `saveTransactionAsPreset(transactionId, name)`, which
+  copies a transaction without its date. There is no "create a transaction from a preset"
+  method: a screen builds a transaction from the preset and saves it the usual way. Deleting a
+  preset never changes a transaction.
+- Presets are part of backups (version 6) and restore exactly. CSV is unchanged.
 
 ## CSV format
 
@@ -350,7 +374,7 @@ backup.json
 receipts/<file name>      one entry per receipt image
 ```
 
-`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`5`), `createdAt`, and one
+`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`6`), `createdAt`, and one
 array per table:
 
 | Array | Fields |
@@ -364,6 +388,7 @@ array per table:
 | `attachments` | `id`, `transactionId`, `localPath`, `mimeType`, `createdAt` |
 | `budgets` | `id`, `categoryId`, `amount`, `periodType`, `periodLengthDays`, `startDate`, `isActive`, `createdAt` |
 | `customTotals` | `id`, `name`, `mode`, `sortOrder`, `isVisible`, `createdAt`, `updatedAt`, `types` (wallet type names), `walletIds` |
+| `presets` | `id`, `name`, `type`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `sortOrder`, `createdAt`, `updatedAt`, and `splits`: each with `id`, `categoryId`, `amount`, `note`, `excludedFromStatistics`, `sortOrder` and `tags` (tag ids) |
 
 Money is in centavos, timestamps are epoch milliseconds, `startDate` is `yyyy-MM-dd`, colours
 are ARGB integers, enums are their names, and absent values are `null`. `localPath` equals the
@@ -374,7 +399,8 @@ A wallet's `type` is `CASH`, `BANK`, `E_WALLET`, `CREDIT`, `SAVINGS`, `DEBT` or 
 Version 1 and 2 backups restore with every split shown in statistics. Version 3 and 4 backups
 carry the flag on each transaction; restoring one gives every split of that transaction the same
 value (a transfer has no splits). Backups of
-versions 1 to 3 restore with no custom totals and give the same balances as before. Arrays in a version 2 document that this
+versions 1 to 3 restore with no custom totals and give the same balances as before. Backups of
+versions 1 to 5 restore with no presets. Arrays in a version 2 document that this
 build does not know are ignored. A build cannot restore a backup of a newer version than its
 own.
 
@@ -406,5 +432,5 @@ All tests run on the JVM (`app/src/test`); no device is needed.
 | Folder | Covers |
 |---|---|
 | `domain` | Balances with both fee payers, totals including debt, budget periods and thresholds, safe to spend, split validation, CSV round trip |
-| `data` | Room queries, search and filters, repositories, debt wallets, hiding from statistics, custom totals, the upgrades from database versions 1 to 4, CSV and backup round trips, restoring version 1 to 4 backups (Robolectric) |
+| `data` | Room queries, search and filters, repositories, debt wallets, hiding from statistics, custom totals, transaction presets, the upgrades from database versions 1 to 5, CSV and backup round trips, restoring version 1 to 5 backups (Robolectric) |
 | `ui` | The real app driven through its screens, accessibility names and touch targets, large text (Robolectric, Android 14) |

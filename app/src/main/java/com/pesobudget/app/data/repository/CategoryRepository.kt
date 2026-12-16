@@ -60,13 +60,21 @@ class CategoryRepository(private val db: AppDatabase) {
 
     suspend fun isUsed(id: Long): Boolean = dao.splitCount(id) > 0
 
-    /** Only categories without any transaction can be removed; their tags go with them. */
+    /**
+     * Only categories without any transaction or preset can be removed; their tags go with
+     * them.
+     */
     suspend fun delete(id: Long): Outcome<Unit> = db.withTransaction {
         if (dao.splitCount(id) > 0) {
             Outcome.Failure(AppError.CategoryInUse)
         } else {
-            dao.delete(id)
-            Outcome.Success(Unit)
+            val preset = db.presetDao().firstNameUsingCategory(id)
+            if (preset != null) {
+                Outcome.Failure(AppError.UsedByPreset(preset))
+            } else {
+                dao.delete(id)
+                Outcome.Success(Unit)
+            }
         }
     }
 

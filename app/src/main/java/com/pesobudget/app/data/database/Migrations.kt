@@ -169,3 +169,71 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         }
     }
 }
+
+/**
+ * Adds transaction presets: three new tables and their indices. Nothing that exists is read,
+ * changed or removed.
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `transaction_presets` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL COLLATE NOCASE, `type` TEXT NOT NULL, " +
+                "`walletId` INTEGER NOT NULL, `toWalletId` INTEGER, " +
+                "`amount` INTEGER NOT NULL, `feeAmount` INTEGER NOT NULL DEFAULT 0, " +
+                "`feePayer` TEXT NOT NULL DEFAULT 'SOURCE', `note` TEXT, " +
+                "`sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`walletId`) REFERENCES `wallets`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT, " +
+                "FOREIGN KEY(`toWalletId`) REFERENCES `wallets`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_transaction_presets_name` " +
+                "ON `transaction_presets` (`name`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_transaction_presets_walletId` " +
+                "ON `transaction_presets` (`walletId`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_transaction_presets_toWalletId` " +
+                "ON `transaction_presets` (`toWalletId`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `preset_splits` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`presetId` INTEGER NOT NULL, `categoryId` INTEGER NOT NULL, " +
+                "`amount` INTEGER NOT NULL, `note` TEXT, " +
+                "`excludedFromStatistics` INTEGER NOT NULL DEFAULT 0, " +
+                "`sortOrder` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`presetId`) REFERENCES `transaction_presets`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_preset_splits_presetId` " +
+                "ON `preset_splits` (`presetId`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_preset_splits_categoryId` " +
+                "ON `preset_splits` (`categoryId`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `preset_split_tag_cross_ref` (" +
+                "`presetSplitId` INTEGER NOT NULL, `tagId` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`presetSplitId`, `tagId`), " +
+                "FOREIGN KEY(`presetSplitId`) REFERENCES `preset_splits`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`tagId`) REFERENCES `tags`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_preset_split_tag_cross_ref_tagId` " +
+                "ON `preset_split_tag_cross_ref` (`tagId`)",
+        )
+    }
+}

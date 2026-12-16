@@ -30,6 +30,11 @@ sealed interface AppError {
             get() = "This category has transactions, so it cannot be deleted. Archive it instead."
     }
 
+    /** A wallet or category cannot be deleted while a preset uses it. */
+    data class UsedByPreset(val presetName: String) : AppError {
+        override val message: String get() = "Used by preset '$presetName'"
+    }
+
     data class Invalid(override val message: String) : AppError
 }
 

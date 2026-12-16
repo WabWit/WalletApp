@@ -4,6 +4,8 @@ import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.CategoryEntity
 import com.pesobudget.app.data.entity.CustomTotalEntity
+import com.pesobudget.app.data.entity.PresetEntity
+import com.pesobudget.app.data.entity.PresetSplitEntity
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -18,6 +20,7 @@ import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.CustomTotalRules
+import com.pesobudget.app.domain.usecase.PresetRules
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -35,6 +38,7 @@ data class BackupData(
     val attachments: List<AttachmentEntity>,
     val budgets: List<BudgetEntity>,
     val customTotals: List<CustomTotalBackup> = emptyList(),
+    val presets: List<PresetBackup> = emptyList(),
 )
 
 /** A custom total with the wallet types and wallets its rule names. */
@@ -42,6 +46,18 @@ data class CustomTotalBackup(
     val total: CustomTotalEntity,
     val types: List<WalletType>,
     val walletIds: List<Long>,
+)
+
+/** A transaction preset with its splits. */
+data class PresetBackup(
+    val preset: PresetEntity,
+    val splits: List<PresetSplitBackup>,
+)
+
+/** A preset split with the ids of its tags. */
+data class PresetSplitBackup(
+    val split: PresetSplitEntity,
+    val tagIds: List<Long>,
 )
 
 class BackupException(message: String) : Exception(message)
@@ -52,18 +68,20 @@ object BackupFormat {
     /**
      * Written by this app. Version 3 added `excludedFromStatistics` to each transaction,
      * version 4 the `customTotals` array, and version 5 moved the flag from the transaction to
-     * each of its splits. Restoring an older version gives every split the flag its
-     * transaction had.
+     * each of its splits, and version 6 the `presets` array: each preset with its `splits`, and
+     * each split with the ids of its `tags`. Restoring an older version gives every split the
+     * flag its transaction had, and no presets.
      * Arrays that a document has and this build does not know, such as the `savingsBuckets` of
      * a version 2 document, are ignored on restore.
      */
-    const val VERSION = 5
+    const val VERSION = 6
 
     /** The oldest version that can still be restored. */
     private const val OLDEST_VERSION = 1
     private const val HIDDEN_SINCE = 3
     private const val CUSTOM_TOTALS_SINCE = 4
     private const val PER_SPLIT_SINCE = 5
+    private const val PRESETS_SINCE = 6
     const val JSON_ENTRY = "backup.json"
 
     /** Receipt files sit directly in `receipts/`; nothing else is accepted. */
@@ -130,6 +148,25 @@ object BackupFormat {
                 "createdAt" to it.total.createdAt, "updatedAt" to it.total.updatedAt,
                 "types" to JSONArray(it.types.map { type -> type.name }),
                 "walletIds" to JSONArray(it.walletIds),
+            )
+        })
+        .put("presets", array(data.presets) {
+            row(
+                "id" to it.preset.id, "name" to it.preset.name, "type" to it.preset.type.name,
+                "walletId" to it.preset.walletId, "toWalletId" to it.preset.toWalletId,
+                "amount" to it.preset.amount, "feeAmount" to it.preset.feeAmount,
+                "feePayer" to it.preset.feePayer.name, "note" to it.preset.note,
+                "sortOrder" to it.preset.sortOrder, "createdAt" to it.preset.createdAt,
+                "updatedAt" to it.preset.updatedAt,
+                "splits" to array(it.splits) { s ->
+                    row(
+                        "id" to s.split.id, "categoryId" to s.split.categoryId,
+                        "amount" to s.split.amount, "note" to s.split.note,
+                        "excludedFromStatistics" to s.split.excludedFromStatistics,
+                        "sortOrder" to s.split.sortOrder,
+                        "tags" to JSONArray(s.tagIds),
+                    )
+                },
             )
         })
         .toString()
@@ -260,6 +297,48 @@ object BackupFormat {
                         )
                     }
                 },
+                // Versions before 6 had none.
+                presets = if (version < PRESETS_SINCE) {
+                    emptyList()
+                } else {
+                    root.rows("presets") { preset ->
+                        val presetId = preset.long("id")
+                        PresetBackup(
+                            preset = PresetEntity(
+                                id = presetId,
+                                name = preset.string("name"),
+                                type = preset.enum<TransactionType>("type"),
+                                walletId = preset.long("walletId"),
+                                toWalletId = if (preset.isNull("toWalletId")) {
+                                    null
+                                } else {
+                                    preset.long("toWalletId")
+                                },
+                                amount = preset.long("amount"),
+                                feeAmount = preset.long("feeAmount"),
+                                feePayer = preset.enum<FeePayer>("feePayer"),
+                                note = if (preset.isNull("note")) null else preset.string("note"),
+                                sortOrder = preset.int("sortOrder"),
+                                createdAt = preset.long("createdAt"),
+                                updatedAt = preset.long("updatedAt"),
+                            ),
+                            splits = preset.rows("splits") {
+                                PresetSplitBackup(
+                                    split = PresetSplitEntity(
+                                        id = it.long("id"),
+                                        presetId = presetId,
+                                        categoryId = it.long("categoryId"),
+                                        amount = it.long("amount"),
+                                        note = if (it.isNull("note")) null else it.string("note"),
+                                        excludedFromStatistics = it.boolean("excludedFromStatistics"),
+                                        sortOrder = it.int("sortOrder"),
+                                    ),
+                                    tagIds = it.longs("tags"),
+                                )
+                            },
+                        )
+                    }
+                },
             )
             validate(data)
             return data to root.long("createdAt")
@@ -290,12 +369,15 @@ object BackupFormat {
         ids(data.attachments.map { it.id }, "attachment")
         ids(data.budgets.map { it.id }, "budget")
         ids(data.customTotals.map { it.total.id }, "custom total")
+        ids(data.presets.map { it.preset.id }, "preset")
+        ids(data.presets.flatMap { p -> p.splits.map { it.split.id } }, "preset split")
         unique(data.wallets, "wallet names") { nameKey(it.name) }
         unique(data.categories, "category names") { it.type to nameKey(it.name) }
         unique(data.tags, "tag names") { it.categoryId to nameKey(it.name) }
         unique(data.splitTags, "split tags") { it }
         unique(data.budgets, "budgets for one category") { it.categoryId }
         unique(data.customTotals, "custom total names") { CustomTotalRules.nameKey(it.total.name) }
+        unique(data.presets, "preset names") { PresetRules.nameKey(it.preset.name) }
 
         val wallets = data.wallets.map { it.id }.toSet()
         val categories = data.categories.associateBy { it.id }
@@ -376,6 +458,46 @@ object BackupFormat {
             },
             "an invalid custom total",
         )
+        for (p in data.presets) {
+            val preset = p.preset
+            val name = preset.name
+            check(
+                name == PresetRules.normalize(name) && PresetRules.nameError(name) == null,
+                "an invalid preset name",
+            )
+            check(
+                preset.walletId in wallets && preset.amount in money &&
+                    preset.feeAmount in 0..Money.MAX_CENTAVOS,
+                "an invalid preset",
+            )
+            if (preset.type == TransactionType.TRANSFER) {
+                check(
+                    preset.toWalletId in wallets && preset.toWalletId != preset.walletId &&
+                        p.splits.isEmpty(),
+                    "an invalid transfer preset",
+                )
+            } else {
+                val expected = if (preset.type == TransactionType.INCOME) {
+                    CategoryType.INCOME
+                } else {
+                    CategoryType.EXPENSE
+                }
+                check(
+                    preset.toWalletId == null && preset.feeAmount == 0L &&
+                        preset.feePayer == FeePayer.SOURCE,
+                    "an invalid preset",
+                )
+                check(
+                    p.splits.isNotEmpty() && p.splits.all {
+                        it.split.amount in money && categories[it.split.categoryId]?.type == expected &&
+                            it.tagIds.toSet().size == it.tagIds.size &&
+                            it.tagIds.all { id -> tags[id]?.categoryId == it.split.categoryId }
+                    },
+                    "an invalid preset split",
+                )
+                check(p.splits.sumOf { it.split.amount } == preset.amount, "preset splits that do not add up")
+            }
+        }
     }
 
     private fun <T> array(rows: List<T>, encode: (T) -> JSONObject) =
