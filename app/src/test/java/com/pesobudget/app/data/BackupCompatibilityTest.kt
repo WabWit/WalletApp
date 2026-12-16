@@ -82,14 +82,15 @@ class BackupCompatibilityTest {
             zip.readBytes().toString(Charsets.UTF_8)
         }
 
-        // Only the time of writing differs, plus what versions 3 to 5 added: custom totals and
-        // the flag, which every split of an old backup gets as false.
+        // Only the time of writing differs, plus what versions 3 to 6 added: custom totals, the
+        // flag, which every split of an old backup gets as false, and an empty list of presets.
         val original = plain(JSONObject(document))
         val splits = (original.getValue("splits") as List<*>)
             .map { (it as Map<*, *>) + ("excludedFromStatistics" to false) }
         val upgraded = original + mapOf(
-            "version" to 5L,
+            "version" to 6L,
             "customTotals" to emptyList<Any?>(),
+            "presets" to emptyList<Any?>(),
             "splits" to splits,
         )
         assertEquals(upgraded - "createdAt", plain(JSONObject(written)) - "createdAt")

@@ -1,9 +1,11 @@
 package com.pesobudget.app.data.repository
 
 import androidx.room.withTransaction
+import com.pesobudget.app.data.dao.BackupDao
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.CustomTotalTypeCrossRef
 import com.pesobudget.app.data.entity.CustomTotalWalletCrossRef
+import com.pesobudget.app.data.entity.PresetSplitTagCrossRef
 import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.Outcome
 import kotlinx.coroutines.Dispatchers
@@ -195,11 +197,26 @@ class BackupRepository(
                         )
                     }
                 },
+            presets = readPresets(dao),
         )
+    }
+
+    private suspend fun readPresets(dao: BackupDao): List<PresetBackup> {
+        val tagsBySplit = dao.presetSplitTags().groupBy({ it.presetSplitId }, { it.tagId })
+        val splitsByPreset = dao.presetSplits().groupBy { it.presetId }
+        return dao.presets().map { preset ->
+            PresetBackup(
+                preset = preset,
+                splits = splitsByPreset[preset.id].orEmpty().map {
+                    PresetSplitBackup(it, tagsBySplit[it.id].orEmpty())
+                },
+            )
+        }
     }
 
     private suspend fun replaceAll(data: BackupData) {
         val dao = db.backupDao()
+        dao.deletePresets()
         dao.deleteCustomTotals()
         dao.deleteTransactions()
         dao.deleteBudgets()
@@ -219,6 +236,13 @@ class BackupRepository(
         )
         dao.insertCustomTotalWallets(
             data.customTotals.flatMap { c -> c.walletIds.map { CustomTotalWalletCrossRef(c.total.id, it) } },
+        )
+        dao.insertPresets(data.presets.map { it.preset })
+        dao.insertPresetSplits(data.presets.flatMap { p -> p.splits.map { it.split } })
+        dao.insertPresetSplitTags(
+            data.presets.flatMap { p ->
+                p.splits.flatMap { s -> s.tagIds.map { PresetSplitTagCrossRef(s.split.id, it) } }
+            },
         )
     }
 

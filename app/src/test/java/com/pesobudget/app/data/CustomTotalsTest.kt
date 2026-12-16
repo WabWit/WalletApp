@@ -251,7 +251,7 @@ class CustomTotalsTest {
             )
             // The document has the array and not the old one.
             val json = JSONObject(document(bytes))
-            assertEquals(5, json.getInt("version"))
+            assertEquals(6, json.getInt("version"))
             assertEquals(3, json.getJSONArray("customTotals").length())
             assertTrue(!json.has("savingsBuckets"))
             // New rows continue after the restored ids.

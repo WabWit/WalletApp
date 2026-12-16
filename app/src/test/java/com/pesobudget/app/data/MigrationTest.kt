@@ -7,8 +7,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.TransactionEntity
 import com.pesobudget.app.data.repository.CustomTotalInput
+import com.pesobudget.app.data.repository.PresetInput
 import com.pesobudget.app.data.repository.summary
+import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.CustomTotalMode
+import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.model.TransactionType
 import kotlinx.coroutines.runBlocking
@@ -92,7 +95,7 @@ class MigrationTest {
             )
             val paid = db.backupDao().transactions().single()
             assertEquals("paid", paid.note)
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(6, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
 
             val summary = repo.wallets.getAll().summary()
@@ -143,7 +146,7 @@ class MigrationTest {
             assertEquals(25_000, db.backupDao().splits().single().amount)
             assertFalse(db.backupDao().splits().single().excludedFromStatistics)
             assertEquals(mapOf("Bank" to 1_975_000L), repo.balancesByName())
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(6, db.openHelper.readableDatabase.version)
             // The bucket this version held is gone with its table.
             assertFalse("savings_buckets" in tableNames(db))
 
@@ -187,7 +190,7 @@ class MigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(6, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
             assertTrue(
                 tableNames(db).containsAll(
@@ -271,7 +274,7 @@ class MigrationTest {
         try {
             val repo = TestRepositories(db)
             val sqlite = db.openHelper.readableDatabase
-            assertEquals(5, sqlite.version)
+            assertEquals(6, sqlite.version)
 
             // Every split has the flag its transaction had; nothing else about it changed.
             assertEquals(
@@ -333,6 +336,71 @@ class MigrationTest {
             assertEquals(3, db.backupDao().splits().size)
             assertEquals(emptyList<Any>(), db.backupDao().attachments())
             assertEquals(emptyList<Any>(), db.backupDao().splitTags())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migration5To6AddsPresetTablesAndKeepsEverything() = runBlocking {
+        createDatabase(5) {
+            execSQL(
+                "INSERT INTO wallets (id, name, type, initialBalance, color, icon, " +
+                    "isArchived, sortOrder, createdAt) VALUES " +
+                    "(1, 'Bank', 'BANK', 2000000, 1, 'bank', 0, 0, 5), " +
+                    "(2, 'Cash', 'CASH', 100000, 1, 'cash', 0, 1, 6)",
+            )
+            execSQL(
+                "INSERT INTO categories (id, name, type, icon, color, isArchived, sortOrder) " +
+                    "VALUES (1, 'Food', 'EXPENSE', 'food', 1, 0, 0)",
+            )
+            execSQL("INSERT INTO tags (id, categoryId, name) VALUES (1, 1, 'lunch')")
+            execSQL(
+                "INSERT INTO transactions (id, type, dateTime, walletId, toWalletId, amount, " +
+                    "feeAmount, feePayer, note, createdAt, updatedAt) VALUES " +
+                    "(7, 'EXPENSE', 10, 1, NULL, 25000, 0, 'SOURCE', 'rice', 10, 11), " +
+                    "(8, 'TRANSFER', 20, 1, 2, 5000, 100, 'DESTINATION', NULL, 20, 21)",
+            )
+            execSQL(
+                "INSERT INTO transaction_splits (id, transactionId, categoryId, amount, " +
+                    "note, sortOrder, excludedFromStatistics) VALUES (3, 7, 1, 25000, 'rice', 0, 1)",
+            )
+            execSQL("INSERT INTO split_tag_cross_ref (splitId, tagId) VALUES (3, 1)")
+        }
+
+        val db = AppDatabase.create(context)
+        try {
+            val repo = TestRepositories(db)
+            assertEquals(6, db.openHelper.readableDatabase.version)
+            assertTrue(
+                tableNames(db).containsAll(
+                    setOf("transaction_presets", "preset_splits", "preset_split_tag_cross_ref"),
+                ),
+            )
+            assertTrue(db.presetDao().getAll().isEmpty())
+
+            // Nothing that was there changed.
+            assertEquals(listOf("Bank", "Cash"), db.backupDao().wallets().map { it.name })
+            assertEquals(listOf(7L, 8L), db.backupDao().transactions().map { it.id })
+            val split = db.backupDao().splits().single()
+            assertEquals(25_000L, split.amount)
+            assertTrue(split.excludedFromStatistics)
+            assertEquals(1, db.backupDao().splitTags().size)
+            assertEquals(
+                mapOf("Bank" to 1_970_000L, "Cash" to 104_900L),
+                repo.balancesByName(),
+            )
+
+            // The new tables work on an upgraded database, and enforce what they should.
+            val id = repo.presets.createPreset(
+                PresetInput(
+                    "Lunch", TransactionType.EXPENSE, 1, amount = 25_000,
+                    splits = listOf(SplitDraft(1, 25_000, tagIds = setOf(1), excludedFromStatistics = true)),
+                ),
+            ).value()
+            assertTrue(repo.presets.get(id)!!.splits.single().split.excludedFromStatistics)
+            assertTrue(repo.wallets.delete(1).error() is AppError.Invalid)
+            assertTrue(repo.categories.delete(1).error() is AppError.CategoryInUse)
         } finally {
             db.close()
         }

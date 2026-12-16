@@ -89,7 +89,17 @@ Indices: **unique** (`categoryId`).
 ### custom_total_wallets
 `totalId` FK → custom_totals.id **CASCADE**, `walletId` FK → wallets.id **CASCADE**. PK (`totalId`, `walletId`). Index: `walletId`.
 
-Rules enforced in repositories (Room cannot express them): a custom total keeps only the rule rows of its own mode, and at least one; a BY_WALLET total does not store archived wallets when saved; budgets only on EXPENSE categories; a split's tags belong to its category; splits sum to the transaction amount; writes to a transaction, its splits, tags and attachments happen in one database transaction.
+### transaction_presets (database version 6)
+`id` PK, `name` (NOCASE, unique, 1–40 characters), `type`, `walletId` FK → wallets.id **RESTRICT**, `toWalletId?` FK → wallets.id **RESTRICT** (transfers only), `amount`, `feeAmount` (default 0), `feePayer` (default SOURCE; both transfers only), `note?`, `sortOrder`, `createdAt`, `updatedAt`.
+Indices: **unique** (`name`), `walletId`, `toWalletId`.
+
+### preset_splits
+`id` PK, `presetId` FK → transaction_presets.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `amount`, `note?`, `excludedFromStatistics` (default 0), `sortOrder`. Indices: `presetId`, `categoryId`.
+
+### preset_split_tag_cross_ref
+`presetSplitId` FK → preset_splits.id **CASCADE**, `tagId` FK → tags.id **CASCADE**. PK (`presetSplitId`, `tagId`). Index: `tagId`.
+
+Rules enforced in repositories (Room cannot express them): a custom total keeps only the rule rows of its own mode, and at least one; a BY_WALLET total does not store archived wallets when saved; budgets only on EXPENSE categories; a split's tags belong to its category; splits sum to the transaction amount; writes to a transaction, its splits, tags and attachments happen in one database transaction; a preset follows the transaction rules (splits sum to the amount, none on a transfer, no destination or fee otherwise), and a wallet or category a preset uses cannot be deleted.
 
 ## 4. Design decisions where the spec is silent
 
@@ -139,3 +149,10 @@ Rules are described in [the README](../README.md#hide-from-statistics).
 - [x] Flag, migration to database version 3, Statistics queries, CSV column, backup version 3 and screens
 - [x] Per split: flag moved to `transaction_splits` (database version 5, backup version 5), Statistics, history filter, CSV and restore of older backups; screens unchanged (the editor switch still hides every split)
 - [x] Screens: per-split switch and Hide all in the editor, eye-slash on any hidden split, Statistics sheet of hidden splits with per-split Show
+
+## 8. Transaction presets
+
+Rules are described in [the README](../README.md#transaction-presets).
+
+- [x] Data layer: three tables in database version 6, `PresetRepository`, delete blocks for wallets and categories a preset uses, backup version 6 (`presets`)
+- [ ] Screens: not started

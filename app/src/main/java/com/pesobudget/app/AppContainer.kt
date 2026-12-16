@@ -13,6 +13,7 @@ import com.pesobudget.app.data.repository.CustomTotalRepository
 import com.pesobudget.app.data.repository.DeletionManager
 import com.pesobudget.app.data.repository.Documents
 import com.pesobudget.app.data.repository.PreferencesRepository
+import com.pesobudget.app.data.repository.PresetRepository
 import com.pesobudget.app.data.repository.SetupRepository
 import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.data.repository.TimeSource
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     val transactions by lazy { TransactionRepository(database, attachments, time) }
     val budgets by lazy { BudgetRepository(database, time) }
     val customTotals by lazy { CustomTotalRepository(database, time) }
+    val presets by lazy { PresetRepository(database, time) }
     val stats by lazy { StatsRepository(database) }
     val setup by lazy { SetupRepository(database, wallets, categories) }
     val deletions by lazy { DeletionManager(transactions, scope) }

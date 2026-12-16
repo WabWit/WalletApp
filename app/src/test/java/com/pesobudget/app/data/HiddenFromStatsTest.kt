@@ -809,7 +809,7 @@ class HiddenFromStatsTest {
             generateSequence { zip.nextEntry }.first { it.name == BackupFormat.JSON_ENTRY }
             JSONObject(zip.readBytes().toString(Charsets.UTF_8))
         }
-        assertEquals(5, document.getInt("version"))
+        assertEquals(6, document.getInt("version"))
         val splits = document.getJSONArray("splits")
         assertEquals(
             original.splits.map { it.excludedFromStatistics },

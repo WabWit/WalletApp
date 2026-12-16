@@ -10,6 +10,7 @@ import com.pesobudget.app.data.dao.BackupDao
 import com.pesobudget.app.data.dao.BudgetDao
 import com.pesobudget.app.data.dao.CategoryDao
 import com.pesobudget.app.data.dao.CustomTotalDao
+import com.pesobudget.app.data.dao.PresetDao
 import com.pesobudget.app.data.dao.StatsDao
 import com.pesobudget.app.data.dao.TagDao
 import com.pesobudget.app.data.dao.TransactionDao
@@ -20,6 +21,9 @@ import com.pesobudget.app.data.entity.CategoryEntity
 import com.pesobudget.app.data.entity.CustomTotalEntity
 import com.pesobudget.app.data.entity.CustomTotalTypeCrossRef
 import com.pesobudget.app.data.entity.CustomTotalWalletCrossRef
+import com.pesobudget.app.data.entity.PresetEntity
+import com.pesobudget.app.data.entity.PresetSplitEntity
+import com.pesobudget.app.data.entity.PresetSplitTagCrossRef
 import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
@@ -40,8 +44,11 @@ import com.pesobudget.app.data.entity.WalletEntity
         CustomTotalEntity::class,
         CustomTotalTypeCrossRef::class,
         CustomTotalWalletCrossRef::class,
+        PresetEntity::class,
+        PresetSplitEntity::class,
+        PresetSplitTagCrossRef::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -55,13 +62,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun statsDao(): StatsDao
     abstract fun backupDao(): BackupDao
     abstract fun customTotalDao(): CustomTotalDao
+    abstract fun presetDao(): PresetDao
 
     companion object {
         const val NAME = "pesobudget.db"
 
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }
