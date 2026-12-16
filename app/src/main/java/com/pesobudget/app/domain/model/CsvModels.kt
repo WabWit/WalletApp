@@ -7,6 +7,8 @@ data class CsvSplit(
     val amount: Long,
     val note: String? = null,
     val tags: List<String> = emptyList(),
+    /** `excluded_from_stats` of this split's own row. */
+    val excludedFromStatistics: Boolean = false,
 )
 
 /** A transaction as it appears in CSV: referenced by names, with no database ids. */
@@ -20,7 +22,6 @@ data class CsvTransaction(
     val feePayer: FeePayer = FeePayer.SOURCE,
     val note: String? = null,
     val splits: List<CsvSplit> = emptyList(),
-    val excludedFromStatistics: Boolean = false,
 )
 
 /** [line] is the 1-based line in the file where the offending row starts. */

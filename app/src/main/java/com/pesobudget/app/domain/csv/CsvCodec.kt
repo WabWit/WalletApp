@@ -6,7 +6,6 @@ import com.pesobudget.app.domain.model.CsvSplit
 import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
-import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.NameRules
 import java.time.LocalDate
@@ -45,9 +44,9 @@ object CsvCodec {
                 if (transfer) Money.toPlain(t.fee) else "",
                 if (transfer) t.feePayer.name else "",
             )
-            val excluded = if (t.excludedFromStatistics && t.type.canBeHidden) "1" else "0"
             if (transfer) {
-                appendRow(shared + listOf("", "", "", "", t.note.orEmpty(), excluded))
+                // A transfer has no splits, so there is nothing to hide.
+                appendRow(shared + listOf("", "", "", "", t.note.orEmpty(), "0"))
             } else {
                 for (s in t.splits) {
                     appendRow(
@@ -57,7 +56,7 @@ object CsvCodec {
                             s.note.orEmpty(),
                             s.tags.joinToString(TAG_SEPARATOR),
                             t.note.orEmpty(),
-                            excluded,
+                            if (s.excludedFromStatistics) "1" else "0",
                         ),
                     )
                 }
@@ -142,8 +141,7 @@ object CsvCodec {
     private fun CsvTransaction.sharesColumnsWith(other: CsvTransaction): Boolean =
         dateTime == other.dateTime && type == other.type &&
             wallet.equals(other.wallet, ignoreCase = true) &&
-            amount == other.amount && note == other.note &&
-            excludedFromStatistics == other.excludedFromStatistics
+            amount == other.amount && note == other.note
 
     private fun fail(message: String): Nothing = throw RowException(message)
 
@@ -218,10 +216,11 @@ object CsvCodec {
             .filter { it.isNotEmpty() }
             .map { checked(it, "tag") }
             .distinctBy(CsvImportPlanner::nameKey)
-        val split = CsvSplit(category, splitAmount, column("split_note").ifEmpty { null }, tags)
+        val split = CsvSplit(
+            category, splitAmount, column("split_note").ifEmpty { null }, tags, excluded,
+        )
         return CsvTransaction(
             dateTime, type, wallet, amount = amount, note = note, splits = listOf(split),
-            excludedFromStatistics = excluded,
         )
     }
 

@@ -19,7 +19,6 @@ import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
-import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.usecase.LedgerRules
 import com.pesobudget.app.domain.usecase.StatsMath
@@ -132,7 +131,6 @@ class TransactionRepository(
             note = draft.note?.trim()?.ifEmpty { null },
             createdAt = existing?.transaction?.createdAt ?: now,
             updatedAt = now,
-            excludedFromStatistics = draft.excludedFromStatistics && draft.type.canBeHidden,
         )
         archivedGuard(existing?.transaction?.toLedgerEntry(), entity.toLedgerEntry())
             ?.let { return Outcome.Failure(it) }
@@ -172,6 +170,7 @@ class TransactionRepository(
                     amount = requireNotNull(split.amount),
                     note = split.note?.trim()?.ifEmpty { null },
                     sortOrder = index,
+                    excludedFromStatistics = split.excludedFromStatistics,
                 ),
             )
             dao.insertSplitTags(split.tagIds.map { SplitTagCrossRef(splitId, it) })
@@ -198,18 +197,16 @@ class TransactionRepository(
     }
 
     /**
-     * Hides a transaction from Statistics or shows it again. No money moves, so this is
-     * also allowed in an archived wallet.
+     * Hides every split of a transaction from Statistics or shows them all again. No money
+     * moves, so this is also allowed in an archived wallet. A transfer has no splits and
+     * nothing to hide, so it is left as it is.
      */
     suspend fun setExcludedFromStatistics(id: Long, excluded: Boolean): Outcome<Unit> =
         db.withTransaction {
             val existing = dao.getDetails(id)?.transaction
                 ?: return@withTransaction invalid("This transaction no longer exists.")
-            val value = excluded && existing.type.canBeHidden
-            if (existing.excludedFromStatistics != value) {
-                dao.update(
-                    existing.copy(excludedFromStatistics = value, updatedAt = time.nowMillis()),
-                )
+            if (dao.setSplitsExcluded(id, excluded) > 0) {
+                dao.update(existing.copy(updatedAt = time.nowMillis()))
             }
             Outcome.Success(Unit)
         }

@@ -57,6 +57,7 @@ class CsvRoundTripTest {
                         amount = random.nextLong(1, 3) * 100,
                         note = texts.random(random),
                         tags = listOf("work", "home").shuffled(random).take(random.nextInt(3)),
+                        excludedFromStatistics = random.nextBoolean(),
                     )
                 }
                 CsvTransaction(
@@ -64,7 +65,6 @@ class CsvRoundTripTest {
                     amount = splits.sumOf { it.amount },
                     note = texts.random(random),
                     splits = splits,
-                    excludedFromStatistics = random.nextBoolean(),
                 )
             }
         }

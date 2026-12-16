@@ -61,12 +61,11 @@ Indices: unique (`categoryId`, `name`).
 | feePayer | FeePayer | default SOURCE; ignored unless TRANSFER |
 | note | String? | |
 | createdAt, updatedAt | Long | |
-| excludedFromStatistics | Boolean | database version 3; default 0; always 0 for TRANSFER |
 
 Indices: `dateTime`, `walletId`, `toWalletId`, (`type`, `dateTime`).
 
 ### transaction_splits
-`id` PK, `transactionId` FK → transactions.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `amount` (> 0), `note?`, `sortOrder`.
+`id` PK, `transactionId` FK → transactions.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `amount` (> 0), `note?`, `sortOrder`, `excludedFromStatistics` (Boolean, database version 5; default 0; a split hidden from Statistics totals and charts; it was a column of `transactions` in versions 3 and 4).
 Indices: `transactionId`, `categoryId`.
 
 ### split_tag_cross_ref
@@ -138,3 +137,5 @@ Named sums over wallets, chosen by wallet type or by individual wallet.
 Rules are described in [the README](../README.md#hide-from-statistics).
 
 - [x] Flag, migration to database version 3, Statistics queries, CSV column, backup version 3 and screens
+- [x] Per split: flag moved to `transaction_splits` (database version 5, backup version 5), Statistics, history filter, CSV and restore of older backups; screens unchanged (the editor switch still hides every split)
+- [ ] Screens to hide a single split of a split transaction

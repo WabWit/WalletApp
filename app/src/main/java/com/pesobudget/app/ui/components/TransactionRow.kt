@@ -36,6 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.entity.WalletEntity
+import com.pesobudget.app.data.entity.anySplitHidden
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
@@ -79,7 +80,7 @@ fun TransactionRow(
     @Composable
     fun markedAmount() {
         when {
-            !transaction.excludedFromStatistics -> amount()
+            !item.anySplitHidden -> amount()
             // With very large text the amount may need a line of its own beside the mark.
             stacked -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 HiddenMark(onShowInStatistics)

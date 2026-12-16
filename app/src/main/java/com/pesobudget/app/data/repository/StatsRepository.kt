@@ -18,12 +18,12 @@ data class Statistics(
     val totals: PeriodTotals,
     val categories: List<CategoryTotal>,
     val trend: Trend,
-    /** Expenses and income in the period that are hidden from the figures above. */
-    val hiddenCount: Int = 0,
+    /** Splits of expenses and income in the period that are hidden from the figures above. */
+    val hiddenSplitCount: Int = 0,
 ) {
-    /** The period has income or expenses, and every one of them is hidden. */
+    /** The period has income or expenses, and every split of every one of them is hidden. */
     val everythingHidden: Boolean
-        get() = hiddenCount > 0 && totals.income == 0L && totals.expense == 0L
+        get() = hiddenSplitCount > 0 && totals.income == 0L && totals.expense == 0L
 }
 
 class StatsRepository(private val db: AppDatabase) {
@@ -36,7 +36,7 @@ class StatsRepository(private val db: AppDatabase) {
             dao.observeTotals(start, end, walletId),
             dao.observeExpenseByCategory(start, end, walletId),
             dao.observeExpenses(start, end, walletId),
-            hiddenCount(range, zone, walletId),
+            hiddenSplitCount(range, zone, walletId),
         ) { totals, categories, expenses, hidden ->
             val amounts = expenses.map { TimedAmount(it.dateTime, it.type, it.amount) }
             val trend = StatsMath.spendingTrend(amounts, range, zone)
@@ -44,13 +44,13 @@ class StatsRepository(private val db: AppDatabase) {
         }.flowOn(Dispatchers.Default)
     }
 
-    /** How many transactions in the range and wallet are hidden from statistics. */
-    fun hiddenCount(range: DateRange, zone: ZoneId, walletId: Long?): Flow<Int> =
-        dao.observeHiddenCount(
+    /** How many splits in the range and wallet are hidden from statistics. */
+    fun hiddenSplitCount(range: DateRange, zone: ZoneId, walletId: Long?): Flow<Int> =
+        dao.observeHiddenSplitCount(
             range.startMillis(zone), range.endMillisExclusive(zone), walletId,
         )
 
-    /** The hidden transactions themselves, newest first. */
+    /** The transactions with a hidden split, newest first. */
     fun hidden(
         range: DateRange,
         zone: ZoneId,

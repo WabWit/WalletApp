@@ -162,7 +162,7 @@ private fun Filters(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val hidden = data.statistics.hiddenCount
+        val hidden = data.statistics.hiddenSplitCount
         if (hidden > 0) {
             AssistChip(
                 onClick = onShowHidden,

@@ -79,3 +79,93 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         )
     }
 }
+
+/**
+ * Moves "hide from statistics" from the transaction to each of its splits. Every split starts
+ * with the flag its transaction had, so nothing visible changes. A transfer has no splits and
+ * so was never hidden. Wallets, categories, budgets and the rows of every other table are kept.
+ *
+ * SQLite cannot drop a column in place on every supported Android version, so `transactions`
+ * is rebuilt. Splits, split tags and receipts are children of it with ON DELETE CASCADE, so
+ * they are set aside first and put back afterwards: this holds whether or not foreign keys
+ * are being enforced while the migration runs.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `transaction_splits` " +
+                "ADD COLUMN `excludedFromStatistics` INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "UPDATE `transaction_splits` SET `excludedFromStatistics` = COALESCE(" +
+                "(SELECT `excludedFromStatistics` FROM `transactions` " +
+                "WHERE `transactions`.`id` = `transaction_splits`.`transactionId`), 0)",
+        )
+
+        val sequence = db.query("SELECT `seq` FROM `sqlite_sequence` WHERE `name` = 'transactions'")
+            .use { if (it.moveToFirst()) it.getLong(0) else null }
+
+        db.execSQL("CREATE TABLE `_keep_splits` AS SELECT * FROM `transaction_splits`")
+        db.execSQL("CREATE TABLE `_keep_split_tags` AS SELECT * FROM `split_tag_cross_ref`")
+        db.execSQL("CREATE TABLE `_keep_attachments` AS SELECT * FROM `attachments`")
+
+        db.execSQL(
+            "CREATE TABLE `_new_transactions` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, " +
+                "`dateTime` INTEGER NOT NULL, `walletId` INTEGER NOT NULL, " +
+                "`toWalletId` INTEGER, `amount` INTEGER NOT NULL, " +
+                "`feeAmount` INTEGER NOT NULL DEFAULT 0, " +
+                "`feePayer` TEXT NOT NULL DEFAULT 'SOURCE', `note` TEXT, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`walletId`) REFERENCES `wallets`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                "FOREIGN KEY(`toWalletId`) REFERENCES `wallets`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        )
+        db.execSQL(
+            "INSERT INTO `_new_transactions` (`id`, `type`, `dateTime`, `walletId`, " +
+                "`toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, " +
+                "`updatedAt`) SELECT `id`, `type`, `dateTime`, `walletId`, `toWalletId`, " +
+                "`amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt` " +
+                "FROM `transactions`",
+        )
+        db.execSQL("DROP TABLE `transactions`")
+        db.execSQL("ALTER TABLE `_new_transactions` RENAME TO `transactions`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_dateTime` ON `transactions` (`dateTime`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_walletId` ON `transactions` (`walletId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_toWalletId` ON `transactions` (`toWalletId`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_transactions_type_dateTime` " +
+                "ON `transactions` (`type`, `dateTime`)",
+        )
+
+        // Rows the cascade removed come back; rows it did not touch are left as they are.
+        db.execSQL(
+            "INSERT OR IGNORE INTO `transaction_splits` (`id`, `transactionId`, `categoryId`, " +
+                "`amount`, `note`, `sortOrder`, `excludedFromStatistics`) " +
+                "SELECT `id`, `transactionId`, `categoryId`, `amount`, `note`, `sortOrder`, " +
+                "`excludedFromStatistics` FROM `_keep_splits`",
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO `split_tag_cross_ref` (`splitId`, `tagId`) " +
+                "SELECT `splitId`, `tagId` FROM `_keep_split_tags`",
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO `attachments` (`id`, `transactionId`, `localPath`, " +
+                "`mimeType`, `createdAt`) SELECT `id`, `transactionId`, `localPath`, " +
+                "`mimeType`, `createdAt` FROM `_keep_attachments`",
+        )
+        db.execSQL("DROP TABLE `_keep_attachments`")
+        db.execSQL("DROP TABLE `_keep_split_tags`")
+        db.execSQL("DROP TABLE `_keep_splits`")
+
+        // New ids keep counting from where they were, so a deleted id is never handed out again.
+        if (sequence != null) {
+            db.execSQL("DELETE FROM `sqlite_sequence` WHERE `name` = 'transactions'")
+            db.execSQL(
+                "INSERT INTO `sqlite_sequence` (`name`, `seq`) VALUES ('transactions', " +
+                    "MAX($sequence, COALESCE((SELECT MAX(`id`) FROM `transactions`), 0)))",
+            )
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package com.pesobudget.app.data.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -31,4 +32,9 @@ data class SplitEntity(
     val amount: Long,
     val note: String? = null,
     val sortOrder: Int = 0,
+    /**
+     * Left out of Statistics totals and charts. Balances, budgets and custom totals still
+     * count it. A transaction can have some splits hidden and others shown.
+     */
+    @ColumnInfo(defaultValue = "0") val excludedFromStatistics: Boolean = false,
 )

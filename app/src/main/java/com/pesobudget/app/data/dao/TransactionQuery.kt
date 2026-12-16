@@ -84,8 +84,11 @@ object TransactionQuery {
 
         when (filter.hidden) {
             HiddenFilter.ANY -> Unit
-            HiddenFilter.ONLY_HIDDEN -> clauses += "t.excludedFromStatistics = 1"
-            HiddenFilter.ONLY_SHOWN -> clauses += "t.excludedFromStatistics = 0"
+            // Hidden: some split is hidden. Shown: none is, so the two never overlap.
+            HiddenFilter.ONLY_HIDDEN -> clauses += "EXISTS (SELECT 1 FROM transaction_splits h " +
+                "WHERE h.transactionId = t.id AND h.excludedFromStatistics = 1)"
+            HiddenFilter.ONLY_SHOWN -> clauses += "NOT EXISTS (SELECT 1 FROM transaction_splits h " +
+                "WHERE h.transactionId = t.id AND h.excludedFromStatistics = 1)"
         }
 
         val text = filter.query.trim()

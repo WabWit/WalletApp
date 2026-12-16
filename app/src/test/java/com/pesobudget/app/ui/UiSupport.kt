@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.pesobudget.app.AppContainer
 import com.pesobudget.app.PesoBudgetApp
+import com.pesobudget.app.data.entity.allSplitsHidden
 import com.pesobudget.app.data.repository.BudgetInput
 import com.pesobudget.app.data.repository.CategoryInput
 import com.pesobudget.app.data.repository.CustomTotalInput
@@ -147,8 +148,9 @@ object UiData {
             walletId = walletId,
             amount = amount,
             note = note,
-            splits = listOf(SplitDraft(categoryId, amount, tagIds = tagIds)),
-            excludedFromStatistics = hidden,
+            splits = listOf(
+                SplitDraft(categoryId, amount, tagIds = tagIds, excludedFromStatistics = hidden),
+            ),
         ),
     )
 
@@ -186,6 +188,9 @@ object UiData {
     fun transactionCount(): Int = runBlocking { container().transactions.observeCount().first() }
 
     fun latest() = runBlocking { container().transactions.observeRecent(1).first().single() }
+
+    /** Every split of the newest transaction is hidden from statistics. */
+    fun latestHidden() = latest().allSplitsHidden
 
     fun walletNames(): List<String> =
         runBlocking { container().wallets.getAll().map { it.wallet.name } }

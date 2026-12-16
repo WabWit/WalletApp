@@ -45,8 +45,6 @@ data class TransactionEntity(
     val note: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
-    /** Left out of Statistics totals and charts. Balances and budgets still count it. */
-    @ColumnInfo(defaultValue = "0") val excludedFromStatistics: Boolean = false,
 )
 
 fun TransactionEntity.toLedgerEntry(): LedgerEntry =
