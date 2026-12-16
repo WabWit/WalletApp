@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.pesobudget.app.data.entity.SplitWithDetails
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.domain.model.TransactionType
@@ -32,13 +33,26 @@ import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
 import com.pesobudget.app.ui.theme.LocalStatusColors
 
-/** The period's hidden transactions, each of which can be shown again or opened to edit. */
+/** One hidden split, with the transaction it belongs to. */
+data class HiddenSplit(val transaction: TransactionWithDetails, val split: SplitWithDetails)
+
+/** The hidden splits of these transactions, in the order the transactions come. */
+fun List<TransactionWithDetails>.hiddenSplits(): List<HiddenSplit> = flatMap { item ->
+    item.orderedSplits()
+        .filter { it.split.excludedFromStatistics }
+        .map { HiddenSplit(item, it) }
+}
+
+/**
+ * The period's hidden splits, one row each, so two hidden splits of one transaction are two
+ * rows. Each can be shown again on its own, or its transaction opened to edit.
+ */
 @Composable
 fun HiddenSheet(
-    items: List<TransactionWithDetails>,
+    items: List<HiddenSplit>,
     formats: Formats,
-    onShow: (Long) -> Unit,
-    onEdit: (Long) -> Unit,
+    onShow: (splitId: Long) -> Unit,
+    onEdit: (transactionId: Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -60,8 +74,8 @@ fun HiddenSheet(
                         .semantics { heading() },
                 )
             }
-            items(items, key = { it.transaction.id }) { item ->
-                HiddenTransaction(item, formats, onShow, onEdit)
+            items(items, key = { it.split.split.id }) { item ->
+                HiddenSplitRow(item, formats, onShow, onEdit)
                 HorizontalDivider()
             }
         }
@@ -69,43 +83,44 @@ fun HiddenSheet(
 }
 
 @Composable
-private fun HiddenTransaction(
-    item: TransactionWithDetails,
+private fun HiddenSplitRow(
+    item: HiddenSplit,
     formats: Formats,
     onShow: (Long) -> Unit,
     onEdit: (Long) -> Unit,
 ) {
-    val transaction = item.transaction
-    val splits = item.orderedSplits()
-    val categories = splits.map { it.category.name }.distinct().joinToString()
-    val note = transaction.note?.takeIf { it.isNotBlank() }
-    val wallet = item.wallet.name + if (item.wallet.isArchived) " (archived)" else ""
+    val transaction = item.transaction.transaction
+    val split = item.split
+    val category = split.category
+    val note = split.split.note?.takeIf { it.isNotBlank() }
+        ?: transaction.note?.takeIf { it.isNotBlank() }
+    val wallet = item.transaction.wallet.name +
+        if (item.transaction.wallet.isArchived) " (archived)" else ""
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
 
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 8.dp)
+            .testTag("hidden_split_${split.split.id}"),
     ) {
         Row(
             modifier = Modifier.semantics(mergeDescendants = true) {},
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            splits.firstOrNull()?.category?.let {
-                IconBadge(IconCatalog.icon(it.icon), it.color)
-            }
+            IconBadge(IconCatalog.icon(category.icon), category.color)
             Column(Modifier.weight(1f)) {
-                Text(note ?: categories)
-                // Without a note the categories are already the title.
-                if (note != null) Text(categories, style = small, color = muted)
+                Text(note ?: category.name)
+                // Without a note the category is already the title.
+                if (note != null) Text(category.name, style = small, color = muted)
                 Text(wallet, style = small, color = muted)
                 Text(formats.dateOf(transaction.dateTime), style = small, color = muted)
                 val colors = LocalStatusColors.current
                 if (transaction.type == TransactionType.INCOME) {
-                    AmountText(transaction.amount, color = colors.positive, showPlus = true)
+                    AmountText(split.split.amount, color = colors.positive, showPlus = true)
                 } else {
-                    AmountText(-transaction.amount, color = colors.negative)
+                    AmountText(-split.split.amount, color = colors.negative)
                 }
             }
         }
@@ -118,7 +133,7 @@ private fun HiddenTransaction(
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text("Edit") }
             TextButton(
-                onClick = { onShow(transaction.id) },
+                onClick = { onShow(split.split.id) },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text("Show in statistics") }
         }

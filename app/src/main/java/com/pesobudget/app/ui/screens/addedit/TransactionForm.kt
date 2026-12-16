@@ -2,7 +2,6 @@ package com.pesobudget.app.ui.screens.addedit
 
 import android.os.Parcelable
 import com.pesobudget.app.data.entity.TransactionWithDetails
-import com.pesobudget.app.data.entity.allSplitsHidden
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.repository.AttachmentRef
 import com.pesobudget.app.domain.model.FeePayer
@@ -21,10 +20,7 @@ data class SplitForm(
     val amount: String = "",
     val note: String = "",
     val tagIds: List<Long> = emptyList(),
-    /**
-     * Hidden from Statistics while the transaction as a whole is not: carried from a
-     * transaction that has only some splits hidden, so editing it does not show them again.
-     */
+    /** Left out of Statistics. Outside split mode only the first split's flag is used. */
     val hidden: Boolean = false,
 ) : Parcelable
 
@@ -49,9 +45,14 @@ data class TransactionForm(
     val splits: List<SplitForm> = listOf(SplitForm(0)),
     val attachments: List<AttachmentForm> = emptyList(),
     val nextKey: Int = 1,
-    /** Hides every split. Kept while Transfer is selected, which has no splits to hide. */
-    val excludedFromStatistics: Boolean = false,
 ) : Parcelable {
+
+    /** Every split is hidden. */
+    val allSplitsHidden: Boolean get() = splits.all { it.hidden }
+
+    /** Hides every split, or shows them all. */
+    fun setAllHidden(hidden: Boolean): TransactionForm =
+        copy(splits = splits.map { it.copy(hidden = hidden) })
 
     fun toDraft(): TransactionDraft {
         val total = Money.parse(amount)
@@ -123,17 +124,13 @@ data class TransactionForm(
     }
 
     private fun SplitForm.toDraft(value: Long?) =
-        SplitDraft(
-            categoryId, value, note, tagIds.toSet(),
-            excludedFromStatistics = excludedFromStatistics || hidden,
-        )
+        SplitDraft(categoryId, value, note, tagIds.toSet(), excludedFromStatistics = hidden)
 
     companion object {
         private const val NO_WALLET = -1L
 
         fun from(details: TransactionWithDetails): TransactionForm {
             val t = details.transaction
-            val allHidden = details.allSplitsHidden
             val splits = details.orderedSplits().mapIndexed { index, s ->
                 SplitForm(
                     key = index,
@@ -141,7 +138,7 @@ data class TransactionForm(
                     amount = Money.toPlain(s.split.amount),
                     note = s.split.note.orEmpty(),
                     tagIds = s.tags.map { it.id },
-                    hidden = !allHidden && s.split.excludedFromStatistics,
+                    hidden = s.split.excludedFromStatistics,
                 )
             }
             return TransactionForm(
@@ -159,7 +156,6 @@ data class TransactionForm(
                     .sortedWith(compareBy({ it.createdAt }, { it.id }))
                     .map { AttachmentForm(it.id, it.localPath, it.mimeType) },
                 nextKey = maxOf(splits.size, 1),
-                excludedFromStatistics = allHidden,
             )
         }
     }

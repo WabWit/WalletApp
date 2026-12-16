@@ -154,10 +154,13 @@ class HiddenFromStatsFlowTest {
         compose.await(toggle)
         compose.scrollAndTap("Expense")
         compose.await(toggle)
-        // One switch for the whole transaction, however it is split.
+        // With splits, each split has its own switch instead of one for the transaction.
         compose.scrollAndTap("Split into categories")
         compose.await(hasTestTag("split_amount_1"))
-        assertEquals(1, compose.onAllNodes(toggle).fetchSemanticsNodes().size)
+        compose.awaitGone(toggle)
+        compose.await(hasTestTag("hide_split_0"))
+        compose.await(hasTestTag("hide_split_1"))
+        compose.onNode(hasTestTag("hide_all_splits")).assertExists()
     }
 
     @Test
