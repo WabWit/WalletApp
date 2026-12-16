@@ -3,6 +3,7 @@ package com.pesobudget.app.ui.screens.addedit
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -274,10 +275,16 @@ private fun FormFields(
             .fillMaxWidth()
             .testTag("note"),
     )
-    if (form.type.canBeHidden) {
-        HideFromStatistics(form.excludedFromStatistics) { value ->
-            viewModel.edit { it.copy(excludedFromStatistics = value) }
-        }
+    // With splits, each split has its own switch instead, inside its card.
+    if (form.type.canBeHidden && !form.splitMode) {
+        val first = form.splits.first()
+        HideFromStatistics(
+            checked = first.hidden,
+            tag = "hide_from_statistics",
+            onChange = { value ->
+                viewModel.edit { f -> f.updateSplit(first.key) { it.copy(hidden = value) } }
+            },
+        )
     }
     Receipts(
         attachments = form.attachments,
@@ -288,13 +295,22 @@ private fun FormFields(
     )
 }
 
-/** The whole row is the switch, so its explanation is read out with it. */
+/**
+ * The whole row is the switch, so its explanation is read out with it. [explanation] is shown
+ * under the title, and the earmark hint, when [earmarkHint] is set, under that once it is on.
+ */
 @Composable
-private fun HideFromStatistics(checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun HideFromStatistics(
+    checked: Boolean,
+    tag: String,
+    onChange: (Boolean) -> Unit,
+    explanation: String = "Balances and budgets still update. Statistics will ignore it.",
+    earmarkHint: Boolean = true,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("hide_from_statistics")
+            .testTag(tag)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 48.dp)
             .padding(vertical = 4.dp),
@@ -305,12 +321,8 @@ private fun HideFromStatistics(checked: Boolean, onChange: (Boolean) -> Unit) {
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             val small = MaterialTheme.typography.bodySmall
             Text("Hide from statistics")
-            Text(
-                "Balances and budgets still update. Statistics will ignore it.",
-                style = small,
-                color = muted,
-            )
-            if (checked) {
+            Text(explanation, style = small, color = muted)
+            if (checked && earmarkHint) {
                 Text(
                     "If this money is earmarked, hide the matching expense too, " +
                         "so Statistics stays balanced.",
@@ -501,6 +513,18 @@ private fun SplitFields(
                         label = { Text("Split note") },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    HideFromStatistics(
+                        checked = split.hidden,
+                        tag = "hide_split_$index",
+                        onChange = { value ->
+                            viewModel.edit { f ->
+                                f.updateSplit(split.key) { it.copy(hidden = value) }
+                            }
+                        },
+                        explanation = "Balances and budgets still count this split. " +
+                            "Statistics will ignore it.",
+                        earmarkHint = false,
+                    )
                 }
             }
         }
@@ -529,11 +553,20 @@ private fun SplitFields(
             },
         )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = { viewModel.edit { it.addSplit() } },
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Add split") }
+        if (form.type.canBeHidden) {
+            val allHidden = form.allSplitsHidden
+            TextButton(
+                onClick = { viewModel.edit { it.setAllHidden(!allHidden) } },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("hide_all_splits"),
+            ) { Text(if (allHidden) "Show all" else "Hide all") }
+        }
         TextButton(
             onClick = {
                 val extras = form.splits.drop(1)

@@ -138,4 +138,4 @@ Rules are described in [the README](../README.md#hide-from-statistics).
 
 - [x] Flag, migration to database version 3, Statistics queries, CSV column, backup version 3 and screens
 - [x] Per split: flag moved to `transaction_splits` (database version 5, backup version 5), Statistics, history filter, CSV and restore of older backups; screens unchanged (the editor switch still hides every split)
-- [ ] Screens to hide a single split of a split transaction
+- [x] Screens: per-split switch and Hide all in the editor, eye-slash on any hidden split, Statistics sheet of hidden splits with per-split Show

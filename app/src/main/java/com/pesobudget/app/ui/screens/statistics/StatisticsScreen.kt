@@ -104,13 +104,14 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                 }
                 Balances(data)
             }
-            if (showHidden && data.hidden.isNotEmpty()) {
+            val hiddenSplits = data.hidden.hiddenSplits()
+            if (showHidden && hiddenSplits.isNotEmpty()) {
                 HiddenSheet(
-                    items = data.hidden,
+                    items = hiddenSplits,
                     formats = formats,
-                    onShow = { id ->
+                    onShow = { splitId ->
                         showHidden = false
-                        viewModel.showInStatistics(id)
+                        viewModel.showSplitInStatistics(splitId)
                     },
                     onEdit = { id ->
                         showHidden = false
@@ -196,7 +197,7 @@ private fun EverythingHidden(onShowHidden: () -> Unit) {
         EmptyState(
             icon = Icons.Outlined.VisibilityOff,
             title = "Everything in this period is hidden",
-            message = "Its income and expenses are hidden from statistics, " +
+            message = "All of its income and expenses are hidden from statistics, " +
                 "so there is nothing to total or chart.",
             actionLabel = "Show hidden",
             onAction = onShowHidden,

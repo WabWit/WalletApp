@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pesobudget.app.AppContainer
 import com.pesobudget.app.PesoBudgetApp
 import com.pesobudget.app.data.entity.allSplitsHidden
+import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.repository.BudgetInput
 import com.pesobudget.app.data.repository.CategoryInput
 import com.pesobudget.app.data.repository.CustomTotalInput
@@ -153,6 +154,34 @@ object UiData {
             ),
         ),
     )
+
+    /** An expense or income split between categories; the amount is the sum of the splits. */
+    fun splitTransaction(
+        walletId: Long,
+        type: TransactionType,
+        note: String?,
+        vararg splits: SplitDraft,
+    ): Long = save(
+        TransactionDraft(
+            type = type,
+            dateTime = System.currentTimeMillis(),
+            walletId = walletId,
+            amount = splits.sumOf { it.amount!! },
+            note = note,
+            splits = splits.toList(),
+        ),
+    )
+
+    /** The ids of a transaction's splits, in the order entered. */
+    fun splitIds(transactionId: Long): List<Long> = runBlocking {
+        container().transactions.get(transactionId)!!.orderedSplits().map { it.split.id }
+    }
+
+    /** The hidden-from-statistics flag of each split, in the order entered. */
+    fun splitFlags(transactionId: Long): List<Boolean> = runBlocking {
+        container().transactions.get(transactionId)!!.orderedSplits()
+            .map { it.split.excludedFromStatistics }
+    }
 
     fun transfer(from: Long, to: Long, amount: Long, fee: Long = 0): Long = save(
         TransactionDraft(

@@ -478,9 +478,11 @@ class HiddenFromStatsTest {
         assertFalse(isHidden(expense))
         assertEquals(0, repo.db.backupDao().splits().size)
 
-        // The Add/Edit form's switch hides every split of an expense and none of a transfer.
+        // The Add/Edit form's switch stays on while Transfer is selected, which has no splits
+        // to hide, and applies again when the type goes back to an expense.
         val form = TransactionForm(
-            type = TransactionType.TRANSFER, dateTime = 0, excludedFromStatistics = true,
+            type = TransactionType.TRANSFER, dateTime = 0,
+            splits = listOf(com.pesobudget.app.ui.screens.addedit.SplitForm(0, hidden = true)),
         )
         assertEquals(emptyList<SplitDraft>(), form.toDraft().splits)
         assertTrue(

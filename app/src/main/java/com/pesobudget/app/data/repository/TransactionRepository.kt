@@ -211,6 +211,22 @@ class TransactionRepository(
             Outcome.Success(Unit)
         }
 
+    /**
+     * Hides one split from Statistics or shows it again, leaving the transaction's other
+     * splits as they are. Like [setExcludedFromStatistics], no money moves.
+     */
+    suspend fun setSplitExcludedFromStatistics(splitId: Long, excluded: Boolean): Outcome<Unit> =
+        db.withTransaction {
+            val transactionId = dao.transactionIdOfSplit(splitId)
+                ?: return@withTransaction invalid("This split no longer exists.")
+            if (dao.setSplitExcluded(splitId, excluded) > 0) {
+                dao.getDetails(transactionId)?.transaction?.let {
+                    dao.update(it.copy(updatedAt = time.nowMillis()))
+                }
+            }
+            Outcome.Success(Unit)
+        }
+
     /** Receipt files are left in place until [purgeFiles], so the deletion can be undone. */
     suspend fun delete(id: Long): Outcome<DeletedTransaction> = db.withTransaction {
         val details = dao.getDetails(id)

@@ -50,7 +50,7 @@ data class StatisticsUiState(
     val statistics: Statistics,
     /** Every wallet, archived included. */
     val wallets: List<WalletWithBalance>,
-    /** The transactions hidden from [statistics] in this range and wallet, newest first. */
+    /** The transactions with a split hidden from [statistics] in this range and wallet, newest first. */
     val hidden: List<TransactionWithDetails> = emptyList(),
 ) {
     val selectedWallet: WalletWithBalance? = wallets.find { it.wallet.id == filter.walletId }
@@ -99,9 +99,10 @@ class StatisticsViewModel(
 
     fun retry() = loader.retry()
 
-    fun showInStatistics(id: Long) {
+    /** Shows one hidden split in statistics again, and no other split. */
+    fun showSplitInStatistics(splitId: Long) {
         viewModelScope.launch {
-            val result = transactions.setExcludedFromStatistics(id, false)
+            val result = transactions.setSplitExcludedFromStatistics(splitId, false)
             if (result is Outcome.Failure) mutableMessage.value = result.error.message
         }
     }

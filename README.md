@@ -218,9 +218,15 @@ Hiding changes what Statistics adds up and nothing else:
 
 - The flag belongs to each **split**, not to the transaction. A transaction with two splits can
   have one hidden and one shown: Statistics adds up only the shown splits, so a 50.00 expense
-  with 40.00 of it hidden counts as 10.00 of spending, in its own category only. The editor's
-  switch still hides or shows every split of the transaction at once, and a transaction that
-  has only some splits hidden keeps them as they are when it is edited.
+  with 40.00 of it hidden counts as 10.00 of spending, in its own category only.
+- **Add/Edit:** without splits there is one *Hide from statistics* switch, as before. With
+  splits, each split has its own switch in its card, and *Hide all* / *Show all* sets every
+  split at once.
+- **History:** a transaction with any hidden split shows the eye-slash mark; tapping it shows
+  the whole transaction again, and Undo hides back exactly the splits that were hidden.
+- **Statistics:** the *N hidden* chip counts hidden splits, and its sheet lists them one per
+  row (date, note, category, split amount, wallet). *Show in statistics* on a row shows that
+  split only. If every split in the period is hidden, the empty state offers *Show hidden*.
 - Each transaction is hidden on its own. Hiding an income does not hide a related expense.
 - A transfer has no splits, so there is nothing on it to hide and transfer fees are always
   counted.

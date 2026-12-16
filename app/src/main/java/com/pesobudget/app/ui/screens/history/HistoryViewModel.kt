@@ -134,18 +134,30 @@ class HistoryViewModel(
     fun showInStatistics(id: Long) {
         if (!showing.add(id)) return
         viewModelScope.launch {
+            // Remember which splits were hidden, so Undo hides exactly those again.
+            val hiddenSplits = transactions.get(id)?.splits.orEmpty()
+                .filter { it.split.excludedFromStatistics }.map { it.split.id }
             when (val result = transactions.setExcludedFromStatistics(id, false)) {
-                is Outcome.Success -> mutableShown.value = id
+                is Outcome.Success -> {
+                    hiddenBefore[id] = hiddenSplits
+                    mutableShown.value = id
+                }
                 is Outcome.Failure -> mutableMessage.value = result.error.message
             }
             showing.remove(id)
         }
     }
 
-    /** Undoes [showInStatistics]. */
+    /** Undoes [showInStatistics]: the splits that were hidden are hidden again, no others. */
     suspend fun hideAgain(id: Long) {
-        val result = transactions.setExcludedFromStatistics(id, true)
-        if (result is Outcome.Failure) mutableMessage.value = result.error.message
+        val splits = hiddenBefore.remove(id)
+        val failure = if (splits.isNullOrEmpty()) {
+            transactions.setExcludedFromStatistics(id, true)
+        } else {
+            splits.map { transactions.setSplitExcludedFromStatistics(it, true) }
+                .firstOrNull { it is Outcome.Failure }
+        }
+        if (failure is Outcome.Failure) mutableMessage.value = failure.error.message
     }
 
     fun shownHandled() {
@@ -155,6 +167,8 @@ class HistoryViewModel(
     fun messageShown() {
         mutableMessage.value = null
     }
+
+    private val hiddenBefore = mutableMapOf<Long, List<Long>>()
 
     private companion object {
         const val FORM = "filter"
