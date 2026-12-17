@@ -11,6 +11,7 @@ import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.repository.CategoryRepository
 import com.pesobudget.app.data.repository.DeletionManager
+import com.pesobudget.app.data.repository.PresetRepository
 import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
@@ -57,6 +58,7 @@ class HistoryViewModel(
     wallets: WalletRepository,
     categories: CategoryRepository,
     private val deletions: DeletionManager,
+    private val presets: PresetRepository,
     val time: TimeSource,
 ) : ViewModel() {
     val form = handle.getStateFlow(FORM, FilterForm())
@@ -128,6 +130,18 @@ class HistoryViewModel(
             val result = deletions.delete(id)
             if (result is Outcome.Failure) mutableMessage.value = result.error.message
             deleting.remove(id)
+        }
+    }
+
+    /** Copies the transaction, with its splits, tags and hidden flags, into a new preset. */
+    fun saveAsPreset(id: Long, name: String, onResult: (error: String?) -> Unit) {
+        viewModelScope.launch {
+            onResult(
+                when (val result = presets.saveTransactionAsPreset(id, name)) {
+                    is Outcome.Success -> null
+                    is Outcome.Failure -> result.error.message
+                },
+            )
         }
     }
 

@@ -155,4 +155,4 @@ Rules are described in [the README](../README.md#hide-from-statistics).
 Rules are described in [the README](../README.md#transaction-presets).
 
 - [x] Data layer: three tables in database version 6, `PresetRepository`, delete blocks for wallets and categories a preset uses, backup version 6 (`presets`)
-- [ ] Screens: not started
+- [x] Screens: long press on Add opens the preset sheet, Add pre-fills from a preset (chip, archived hints), Save as preset from Add and History, Load preset… in the Add menu, Settings → Presets (list, reorder, editor)

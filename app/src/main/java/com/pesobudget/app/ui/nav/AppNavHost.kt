@@ -15,6 +15,8 @@ import com.pesobudget.app.ui.screens.dashboard.DashboardActions
 import com.pesobudget.app.ui.screens.dashboard.DashboardScreen
 import com.pesobudget.app.ui.screens.history.HistoryScreen
 import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
+import com.pesobudget.app.ui.screens.presets.PresetEditScreen
+import com.pesobudget.app.ui.screens.presets.PresetsScreen
 import com.pesobudget.app.ui.screens.settings.AboutScreen
 import com.pesobudget.app.ui.screens.settings.AppearanceScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
@@ -82,12 +84,14 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
                 longArgument("from"),
                 longArgument("to"),
                 longArgument("amount", default = 0),
+                longArgument("preset"),
             ),
         ) {
             AddEditScreen(
                 onBack = { navController.goBack() },
                 onCreateWallet = { navController.navigate(Routes.walletEdit()) },
                 onCreateCategory = { navController.navigate(Routes.categoryEdit(type = it)) },
+                onOpenPresets = { navController.navigate(Routes.PRESETS) },
             )
         }
         composable(Routes.CATEGORIES) {
@@ -135,6 +139,20 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
         }
         composable(Routes.CUSTOM_TOTAL_EDIT, arguments = listOf(longArgument("id"))) {
             CustomTotalEditScreen(onBack = { navController.goBack() })
+        }
+        composable(Routes.PRESETS) {
+            PresetsScreen(
+                onBack = { navController.goBack() },
+                onEdit = { navController.navigate(Routes.presetEdit(it)) },
+                onAdd = { navController.navigate(Routes.presetEdit()) },
+            )
+        }
+        composable(Routes.PRESET_EDIT, arguments = listOf(longArgument("id"))) {
+            PresetEditScreen(
+                onBack = { navController.goBack() },
+                onCreateWallet = { navController.navigate(Routes.walletEdit()) },
+                onCreateCategory = { navController.navigate(Routes.categoryEdit(type = it)) },
+            )
         }
         composable(Routes.APPEARANCE) {
             AppearanceScreen(onBack = { navController.goBack() })

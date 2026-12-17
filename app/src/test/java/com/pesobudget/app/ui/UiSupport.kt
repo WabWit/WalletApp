@@ -20,11 +20,13 @@ import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.repository.BudgetInput
 import com.pesobudget.app.data.repository.CategoryInput
 import com.pesobudget.app.data.repository.CustomTotalInput
+import com.pesobudget.app.data.repository.PresetInput
 import com.pesobudget.app.data.repository.TransactionInput
 import com.pesobudget.app.data.repository.WalletInput
 import com.pesobudget.app.data.value
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.CustomTotalMode
+import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.TransactionDraft
@@ -199,6 +201,41 @@ object UiData {
             CustomTotalInput(name, CustomTotalMode.BY_TYPE, types = types.toSet()),
         ).value()
     }
+
+    fun preset(
+        name: String,
+        type: TransactionType,
+        walletId: Long,
+        amount: Long,
+        splits: List<SplitDraft> = emptyList(),
+        toWalletId: Long? = null,
+        fee: Long = 0,
+        feePayer: FeePayer = FeePayer.SOURCE,
+        note: String? = null,
+    ): Long = runBlocking {
+        container().presets.createPreset(
+            PresetInput(
+                name = name, type = type, walletId = walletId, toWalletId = toWalletId,
+                amount = amount, feeAmount = fee, feePayer = feePayer, note = note,
+                splits = splits,
+            ),
+        ).value()
+    }
+
+    /** A one-split expense preset. */
+    fun simplePreset(name: String, walletId: Long, categoryId: Long, amount: Long = 100): Long =
+        preset(
+            name, TransactionType.EXPENSE, walletId, amount,
+            splits = listOf(SplitDraft(categoryId, amount)),
+        )
+
+    fun presets() = runBlocking { container().presets.listPresets() }
+
+    fun presetNames(): List<String> = presets().map { it.preset.name }
+
+    fun archiveWallet(id: Long) = runBlocking { container().wallets.archive(id).value() }
+
+    fun archiveCategory(id: Long) = runBlocking { container().categories.setArchived(id, true) }
 
     fun customTotalNames(): List<String> =
         runBlocking { container().customTotals.getAll().map { it.total.name } }

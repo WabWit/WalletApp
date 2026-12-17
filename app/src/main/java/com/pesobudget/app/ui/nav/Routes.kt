@@ -26,6 +26,11 @@ object Routes {
 
     fun customTotalEdit(id: Long = -1) = "custom_total?id=$id"
 
+    const val PRESETS = "presets"
+    const val PRESET_EDIT = "preset?id={id}"
+
+    fun presetEdit(id: Long = -1) = "preset?id=$id"
+
     const val APPEARANCE = "appearance"
     const val DATA = "data"
     const val ABOUT = "about"
@@ -36,14 +41,18 @@ object Routes {
     fun categoryEdit(id: Long = -1, type: CategoryType = CategoryType.EXPENSE) =
         "category?id=$id&type=${type.name}"
 
-    const val ADD = "add?id={id}&type={type}&from={from}&to={to}&amount={amount}"
+    const val ADD = "add?id={id}&type={type}&from={from}&to={to}&amount={amount}&preset={preset}"
 
-    /** The add or edit screen; the optional values pre-fill a new transaction. */
+    /**
+     * The add or edit screen; the optional values pre-fill a new transaction, and [preset] is
+     * the id of a preset to start from.
+     */
     fun add(
         id: Long = -1,
         type: TransactionType = TransactionType.EXPENSE,
         from: Long = -1,
         to: Long = -1,
         amount: Long = 0,
-    ) = "add?id=$id&type=${type.name}&from=$from&to=$to&amount=$amount"
+        preset: Long = -1,
+    ) = "add?id=$id&type=${type.name}&from=$from&to=$to&amount=$amount&preset=$preset"
 }
