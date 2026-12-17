@@ -78,6 +78,11 @@ import com.pesobudget.app.ui.components.LocalOfferUndo
 import com.pesobudget.app.ui.components.LocalShowMessage
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.TransactionRow
+import com.pesobudget.app.ui.screens.presets.suggestedPresetName
+import com.pesobudget.app.ui.components.NamePrompt
+import com.pesobudget.app.domain.usecase.PresetRules
+import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.collectImmediately
 import com.pesobudget.app.ui.components.rememberFormats
@@ -86,7 +91,9 @@ import java.time.LocalDate
 @Composable
 fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     val viewModel = appViewModel { c, handle ->
-        HistoryViewModel(handle, c.transactions, c.wallets, c.categories, c.deletions, c.time)
+        HistoryViewModel(
+            handle, c.transactions, c.wallets, c.categories, c.deletions, c.presets, c.time,
+        )
     }
     val form by viewModel.form.collectImmediately()
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -96,6 +103,10 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     val shown by viewModel.shown.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    // The transaction being saved as a preset, and the name to start from.
+    var presetFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var presetStart by rememberSaveable { mutableStateOf("") }
+    var presetError by remember { mutableStateOf<String?>(null) }
 
     val showMessage = LocalShowMessage.current
     LaunchedEffect(message) {
@@ -113,6 +124,7 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     ScreenScaffold(
         title = "History",
         actions = {
@@ -191,9 +203,37 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
                 items.itemCount == 0 -> DelayedLoading()
                 else -> TransactionList(
                     form, items, dailyNet, onEdit, viewModel::delete, viewModel::showInStatistics,
+                    onSaveAsPreset = { id, name ->
+                        presetError = null
+                        presetStart = name
+                        presetFor = id
+                    },
                 )
             }
         }
+    }
+
+    presetFor?.let { id ->
+        NamePrompt(
+            title = "Save as preset",
+            label = "Preset name",
+            initialName = presetStart,
+            confirmLabel = "Save preset",
+            error = presetError,
+            maxLength = PresetRules.MAX_NAME_LENGTH,
+            onConfirm = { name ->
+                viewModel.saveAsPreset(id, name) { error ->
+                    if (error == null) {
+                        presetFor = null
+                        showMessage("Preset saved")
+                    } else {
+                        presetError = error
+                    }
+                }
+            },
+            onDismiss = { presetFor = null },
+        )
+    }
     }
 
     if (showFilters) {
@@ -215,6 +255,7 @@ private fun TransactionList(
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onShowInStatistics: (Long) -> Unit,
+    onSaveAsPreset: (id: Long, suggestedName: String) -> Unit,
 ) {
     val formats = rememberFormats()
     val listState = rememberLazyListState()
@@ -242,7 +283,7 @@ private fun TransactionList(
             when (val item = items[index]) {
                 is HistoryItem.Header -> DayHeader(item.date, dailyNet[item.date], formats)
                 is HistoryItem.Row ->
-                    SwipeableRow(item.details, onEdit, onDelete, onShowInStatistics)
+                    SwipeableRow(item.details, onEdit, onDelete, onShowInStatistics, onSaveAsPreset)
                 null -> Unit
             }
         }
@@ -275,6 +316,7 @@ private fun SwipeableRow(
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onShowInStatistics: (Long) -> Unit,
+    onSaveAsPreset: (id: Long, suggestedName: String) -> Unit,
 ) {
     val id = details.transaction.id
     val delete by rememberUpdatedState({ onDelete(id) })
@@ -334,6 +376,20 @@ private fun SwipeableRow(
                     onClick = {
                         menu = false
                         onEdit(id)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Save as preset") },
+                    onClick = {
+                        menu = false
+                        onSaveAsPreset(
+                            id,
+                            suggestedPresetName(
+                                details.transaction.note,
+                                details.orderedSplits().firstOrNull()?.category?.name,
+                                details.transaction.type == TransactionType.TRANSFER,
+                            ),
+                        )
                     },
                 )
                 DropdownMenuItem(

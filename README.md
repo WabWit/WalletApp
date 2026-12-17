@@ -281,8 +281,32 @@ the version and add a migration. There is no destructive fallback.
 ## Transaction presets
 
 Presets are saved templates for a transaction: a name, a type, a wallet, an amount and a note,
-plus a destination, fee and fee payer for a transfer, or splits for anything else. This
-milestone is the data layer only; no screen shows presets yet.
+plus a destination, fee and fee payer for a transfer, or splits for anything else.
+
+**Using a preset.** A long press on the middle Add button opens a sheet of presets in their
+saved order; each row shows its name, an icon for its type and a line such as
+`Expense · ₱5,000.00 · Bank → Rent`, `Transfer · ₱5,000.00 · Bank → Savings · fee ₱0.00` or
+`Split expense · ₱5,000.00 · Bank → 2 categories`. A tap on the button still opens a blank Add
+screen. Tapping a preset opens Add Transaction pre-filled: type, wallets, amount, fee and who
+pays it, note and every split with its category, amount, note, tags and hide flag. The date is
+now. A chip, *From preset: <name>*, can be removed without clearing any field. A wallet or
+category the preset uses that has since been archived is left empty, with a hint such as
+`Wallet 'Bank' is archived — choose another`; it is never replaced for you. Save runs the usual
+checks. With no presets the sheet says *No presets yet* and offers *Create preset*, which opens
+Settings → Presets. *Load preset…* in the Add screen's overflow menu (shown when adding, not
+editing) opens the same sheet, for anyone who cannot long press.
+
+**Saving one.** *Save as preset* in the Add screen's overflow menu asks for a name, starting from
+the note or the first category, and stores the form as it is without saving the transaction. In
+History, *Save as preset* in a row's long-press menu copies the whole transaction, with splits,
+tags and hide flags. Either shows *Preset saved*. The name prompt is drawn inside the screen
+rather than in a dialog window.
+
+**Settings → Presets** lists them with a drag handle (or *Move up* and *Move down* in the row's
+menu) for the order, and *Edit* and *Delete* (after a confirmation) in the row menu. The editor
+has the same fields as the Add screen, split editor and per-split hide switch included, without
+the date and receipts, and a name at the top. It keeps an archived wallet or category so that the
+preset can be corrected.
 
 - A preset's name is trimmed, 1 to 40 characters, and unique ignoring case (English letters).
 - An expense or income preset has at least one split, and its split amounts add up to its amount,

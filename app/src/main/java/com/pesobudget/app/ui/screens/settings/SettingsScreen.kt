@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Functions
@@ -43,6 +44,10 @@ private val entries = listOf(
     SettingsEntry(
         Routes.BUDGETS, "Budgets", "Spending limits per expense category",
         Icons.Outlined.PieChart,
+    ),
+    SettingsEntry(
+        Routes.PRESETS, "Presets", "Saved starting points for new transactions",
+        Icons.Outlined.BookmarkBorder,
     ),
     SettingsEntry(
         Routes.CUSTOM_TOTALS, "Custom totals", "Named sums of wallets, by type or one by one",

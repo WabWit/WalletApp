@@ -2,6 +2,7 @@ package com.pesobudget.app.ui.screens.addedit
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,11 +18,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +68,9 @@ import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
 import com.pesobudget.app.ui.components.LoadState
 import com.pesobudget.app.ui.components.LoadStateContent
+import com.pesobudget.app.ui.components.LocalShowMessage
 import com.pesobudget.app.ui.components.MoneyField
+import com.pesobudget.app.ui.components.NamePrompt
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.SectionHeader
 import com.pesobudget.app.ui.components.TimeButton
@@ -69,7 +78,10 @@ import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.collectImmediately
 import com.pesobudget.app.ui.components.rememberFormats
 import com.pesobudget.app.ui.components.walletBalanceStyled
-import com.pesobudget.app.ui.components.walletBalanceStyled
+import com.pesobudget.app.ui.screens.presets.HintField
+import com.pesobudget.app.ui.screens.presets.PresetPickerSheet
+import com.pesobudget.app.ui.screens.presets.suggestedPresetName
+import com.pesobudget.app.domain.usecase.PresetRules
 import java.time.Instant
 import java.time.LocalDateTime
 
@@ -78,99 +90,210 @@ fun AddEditScreen(
     onBack: () -> Unit,
     onCreateWallet: () -> Unit,
     onCreateCategory: (CategoryType) -> Unit,
+    onOpenPresets: () -> Unit,
 ) {
     val viewModel = appViewModel { c, handle ->
         AddEditViewModel(
-            handle, c.transactions, c.wallets, c.categories, c.deletions, c.attachments, c.time,
+            handle, c.transactions, c.wallets, c.categories, c.deletions, c.attachments,
+            c.presets, c.time,
         )
     }
     val state by viewModel.state.collectImmediately()
     val data = (state as? LoadState.Ready)?.data
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var pickPreset by rememberSaveable { mutableStateOf(false) }
+    var namePreset by rememberSaveable { mutableStateOf(false) }
+    var presetError by remember { mutableStateOf<String?>(null) }
+    val showMessage = LocalShowMessage.current
 
     LaunchedEffect(data?.flags?.done) { if (data?.flags?.done == true) onBack() }
 
     val leave = { if (viewModel.hasChanges) confirmDiscard = true else onBack() }
     BackHandler(onBack = leave)
 
-    ScreenScaffold(
-        title = if (data?.isEditing == true) "Edit transaction" else "Add transaction",
-        onBack = leave,
-        actions = {
-            if (data?.isEditing == true) {
-                IconButton(onClick = viewModel::delete) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Delete transaction")
+    Box(Modifier.fillMaxSize()) {
+        ScreenScaffold(
+            title = if (data?.isEditing == true) "Edit transaction" else "Add transaction",
+            onBack = leave,
+            actions = {
+                if (data != null) {
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            // Loading a preset would overwrite a saved transaction.
+                            if (!data.isEditing) {
+                                DropdownMenuItem(
+                                    text = { Text("Load preset…") },
+                                    onClick = {
+                                        menu = false
+                                        pickPreset = true
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Save as preset") },
+                                onClick = {
+                                    menu = false
+                                    presetError = null
+                                    namePreset = true
+                                },
+                            )
+                        }
+                    }
                 }
-            }
-        },
-    ) { padding ->
-        LoadStateContent(state, viewModel::retry, Modifier.padding(padding)) { ui ->
-            if (ui.wallets.none { !it.wallet.isArchived } && !ui.isEditing) {
-                EmptyState(
-                    icon = Icons.Outlined.AccountBalanceWallet,
-                    title = "Add a wallet first",
-                    message = "Every transaction belongs to a wallet.",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    actionLabel = "Add wallet",
-                    onAction = onCreateWallet,
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .consumeWindowInsets(padding)
-                        .imePadding(),
-                ) {
+                if (data?.isEditing == true) {
+                    IconButton(onClick = viewModel::delete) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Delete transaction")
+                    }
+                }
+            },
+        ) { padding ->
+            LoadStateContent(state, viewModel::retry, Modifier.padding(padding)) { ui ->
+                if (ui.wallets.none { !it.wallet.isArchived } && !ui.isEditing) {
+                    EmptyState(
+                        icon = Icons.Outlined.AccountBalanceWallet,
+                        title = "Add a wallet first",
+                        message = "Every transaction belongs to a wallet.",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                        actionLabel = "Add wallet",
+                        onAction = onCreateWallet,
+                    )
+                } else {
                     Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .fillMaxSize()
+                            .padding(padding)
+                            .consumeWindowInsets(padding)
+                            .imePadding(),
                     ) {
-                        FormFields(ui, viewModel, onCreateCategory)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ui.origin?.name?.let { name ->
+                                InputChip(
+                                    selected = false,
+                                    onClick = viewModel::dismissPresetChip,
+                                    label = { Text("From preset: $name") },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Outlined.Close,
+                                            contentDescription = "Remove preset label",
+                                        )
+                                    },
+                                )
+                            }
+                            TransactionFields(
+                                ui = ui,
+                                onEdit = viewModel::edit,
+                                onCreateCategory = onCreateCategory,
+                                dateAndTime = {
+                                    DateAndTime(ui.form.dateTime, viewModel) { millis ->
+                                        viewModel.edit { it.copy(dateTime = millis) }
+                                    }
+                                },
+                                receipts = {
+                                    Receipts(
+                                        attachments = ui.form.attachments,
+                                        onPick = viewModel::importImages,
+                                        prepareCamera = viewModel::prepareCamera,
+                                        onCameraResult = viewModel::onCameraResult,
+                                        onRemove = viewModel::removeAttachment,
+                                    )
+                                },
+                            )
+                        }
+                        SaveBar(ui, viewModel::save)
                     }
-                    SaveBar(ui, viewModel::save)
-                }
-                ui.flags.confirm?.let { warning ->
-                    ConfirmDialog(
-                        title = when (warning) {
-                            SpendingWarning.SAVINGS -> "Spend from savings?"
-                            SpendingWarning.DEBT -> "Add to debt?"
-                        },
-                        message = when (warning) {
-                            SpendingWarning.SAVINGS ->
-                                "This expense takes money out of a savings wallet."
-                            SpendingWarning.DEBT -> "This records an increase in debt."
-                        },
-                        confirmLabel = "Record expense",
-                        onConfirm = viewModel::confirmSpending,
-                        onDismiss = viewModel::cancelSpending,
-                    )
+                    ui.flags.confirm?.let { warning ->
+                        ConfirmDialog(
+                            title = when (warning) {
+                                SpendingWarning.SAVINGS -> "Spend from savings?"
+                                SpendingWarning.DEBT -> "Add to debt?"
+                            },
+                            message = when (warning) {
+                                SpendingWarning.SAVINGS ->
+                                    "This expense takes money out of a savings wallet."
+                                SpendingWarning.DEBT -> "This records an increase in debt."
+                            },
+                            confirmLabel = "Record expense",
+                            onConfirm = viewModel::confirmSpending,
+                            onDismiss = viewModel::cancelSpending,
+                        )
+                    }
                 }
             }
+            if (confirmDiscard) {
+                ConfirmDialog(
+                    title = "Discard changes?",
+                    message = "What you entered will be lost.",
+                    confirmLabel = "Discard",
+                    destructive = true,
+                    onConfirm = {
+                        confirmDiscard = false
+                        viewModel.discard()
+                    },
+                    onDismiss = { confirmDiscard = false },
+                )
+            }
         }
-        if (confirmDiscard) {
-            ConfirmDialog(
-                title = "Discard changes?",
-                message = "What you entered will be lost.",
-                confirmLabel = "Discard",
-                destructive = true,
-                onConfirm = {
-                    confirmDiscard = false
-                    viewModel.discard()
+        if (namePreset && data != null) {
+            val firstCategory = data.form.splits.firstOrNull()?.categoryId
+                ?.let { id -> data.categories.find { it.category.id == id }?.category?.name }
+            NamePrompt(
+                title = "Save as preset",
+                label = "Preset name",
+                initialName = suggestedPresetName(
+                    data.form.note, firstCategory, data.form.type == TransactionType.TRANSFER,
+                ),
+                confirmLabel = "Save preset",
+                error = presetError,
+                maxLength = PresetRules.MAX_NAME_LENGTH,
+                onConfirm = { name ->
+                    viewModel.saveAsPreset(name) { error, formInvalid ->
+                        when {
+                            error == null -> {
+                                namePreset = false
+                                showMessage("Preset saved")
+                            }
+                            // The fields are what is wrong; show them.
+                            formInvalid -> {
+                                namePreset = false
+                                showMessage("Fill in the highlighted fields to save a preset.")
+                            }
+                            else -> presetError = error
+                        }
+                    }
                 },
-                onDismiss = { confirmDiscard = false },
+                onDismiss = { namePreset = false },
             )
         }
+    }
+    if (pickPreset) {
+        PresetPickerSheet(
+            onPick = { id ->
+                pickPreset = false
+                viewModel.loadPreset(id)
+            },
+            onCreate = {
+                pickPreset = false
+                onOpenPresets()
+            },
+            onDismiss = { pickPreset = false },
+        )
     }
 }
 
 @Composable
-private fun SaveBar(ui: AddEditUiState, onSave: () -> Unit) {
+internal fun SaveBar(ui: AddEditUiState, onSave: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -194,11 +317,17 @@ private fun TransactionType.label() = when (this) {
     TransactionType.TRANSFER -> "Transfer"
 }
 
+/**
+ * The fields of a transaction, shared by the Add screen and the preset editor. The editor has no
+ * date and no receipts, so those are slots that it leaves out.
+ */
 @Composable
-private fun FormFields(
+internal fun TransactionFields(
     ui: AddEditUiState,
-    viewModel: AddEditViewModel,
+    onEdit: ((TransactionForm) -> TransactionForm) -> Unit,
     onCreateCategory: (CategoryType) -> Unit,
+    dateAndTime: (@Composable () -> Unit)? = null,
+    receipts: (@Composable () -> Unit)? = null,
 ) {
     val form = ui.form
     val errors = ui.errors
@@ -210,7 +339,7 @@ private fun FormFields(
             TransactionType.entries.forEachIndexed { index, type ->
                 SegmentedButton(
                     selected = form.type == type,
-                    onClick = { viewModel.edit { ui.changeType(it, type) } },
+                    onClick = { onEdit { ui.changeType(it, type) } },
                     shape = SegmentedButtonDefaults.itemShape(index, TransactionType.entries.size),
                     icon = {},
                 ) { Text(type.label(), maxLines = 1) }
@@ -219,7 +348,7 @@ private fun FormFields(
     }
     MoneyField(
         value = form.amount,
-        onValueChange = { value -> viewModel.edit { it.copy(amount = value) } },
+        onValueChange = { value -> onEdit { it.copy(amount = value) } },
         label = "Amount",
         textStyle = MaterialTheme.typography.displaySmall,
         error = errorIf(ValidationError.AmountNotPositive, "Enter an amount greater than zero"),
@@ -232,8 +361,9 @@ private fun FormFields(
         selected = form.walletId,
         exclude = null,
         error = errorIf(ValidationError.WalletMissing, "Choose a wallet"),
-        onSelect = { id -> viewModel.edit { it.copy(walletId = id) } },
+        onSelect = { id -> onEdit { it.copy(walletId = id) } },
     )
+    if (form.walletId == null) PresetHints(ui, HintField.WALLET)
     val source = ui.wallets.find { it.wallet.id == form.walletId }?.wallet
     if (form.type == TransactionType.EXPENSE) {
         val note = when (source?.type) {
@@ -254,21 +384,22 @@ private fun FormFields(
             exclude = form.walletId,
             error = errorIf(ValidationError.DestinationMissing, "Choose a destination wallet")
                 ?: errorIf(ValidationError.SameWallet, "Choose a different wallet"),
-            onSelect = { id -> viewModel.edit { it.copy(toWalletId = id) } },
+            onSelect = { id -> onEdit { it.copy(toWalletId = id) } },
         )
+        if (form.toWalletId == null) PresetHints(ui, HintField.TO_WALLET)
     }
 
-    DateAndTime(form.dateTime, viewModel) { millis -> viewModel.edit { it.copy(dateTime = millis) } }
+    dateAndTime?.invoke()
 
     if (transfer) {
-        TransferFields(ui, viewModel)
+        TransferFields(ui, onEdit)
     } else {
-        SplitFields(ui, viewModel, onCreateCategory)
+        SplitFields(ui, onEdit, onCreateCategory)
     }
 
     OutlinedTextField(
         value = form.note,
-        onValueChange = { value -> viewModel.edit { it.copy(note = value) } },
+        onValueChange = { value -> onEdit { it.copy(note = value) } },
         label = { Text("Note") },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier
@@ -282,17 +413,25 @@ private fun FormFields(
             checked = first.hidden,
             tag = "hide_from_statistics",
             onChange = { value ->
-                viewModel.edit { f -> f.updateSplit(first.key) { it.copy(hidden = value) } }
+                onEdit { f -> f.updateSplit(first.key) { it.copy(hidden = value) } }
             },
         )
     }
-    Receipts(
-        attachments = form.attachments,
-        onPick = viewModel::importImages,
-        prepareCamera = viewModel::prepareCamera,
-        onCameraResult = viewModel::onCameraResult,
-        onRemove = viewModel::removeAttachment,
-    )
+    receipts?.invoke()
+}
+
+/** Says which archived wallet or category a preset left empty, while it is still empty. */
+@Composable
+private fun PresetHints(ui: AddEditUiState, field: HintField, splitKey: Int = 0) {
+    for (hint in ui.origin?.hints.orEmpty()) {
+        if (hint.target == field && (field != HintField.CATEGORY || hint.splitKey == splitKey)) {
+            Text(
+                hint.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+        }
+    }
 }
 
 /**
@@ -392,11 +531,14 @@ private fun DateAndTime(millis: Long, viewModel: AddEditViewModel, onChange: (Lo
 }
 
 @Composable
-private fun TransferFields(ui: AddEditUiState, viewModel: AddEditViewModel) {
+private fun TransferFields(
+    ui: AddEditUiState,
+    onEdit: ((TransactionForm) -> TransactionForm) -> Unit,
+) {
     val form = ui.form
     MoneyField(
         value = form.fee,
-        onValueChange = { value -> viewModel.edit { it.copy(fee = value) } },
+        onValueChange = { value -> onEdit { it.copy(fee = value) } },
         label = "Fee (optional)",
         error = "Enter a fee of zero or more".takeIf { ValidationError.FeeInvalid in ui.errors },
         modifier = Modifier.testTag("fee"),
@@ -407,7 +549,7 @@ private fun TransferFields(ui: AddEditUiState, viewModel: AddEditViewModel) {
             FeePayer.entries.forEachIndexed { index, payer ->
                 SegmentedButton(
                     selected = form.feePayer == payer,
-                    onClick = { viewModel.edit { it.copy(feePayer = payer) } },
+                    onClick = { onEdit { it.copy(feePayer = payer) } },
                     shape = SegmentedButtonDefaults.itemShape(index, FeePayer.entries.size),
                 ) { Text(if (payer == FeePayer.SOURCE) "Source" else "Destination") }
             }
@@ -440,7 +582,7 @@ private fun TransferFields(ui: AddEditUiState, viewModel: AddEditViewModel) {
 @Composable
 private fun SplitFields(
     ui: AddEditUiState,
-    viewModel: AddEditViewModel,
+    onEdit: ((TransactionForm) -> TransactionForm) -> Unit,
     onCreateCategory: (CategoryType) -> Unit,
 ) {
     val form = ui.form
@@ -458,12 +600,13 @@ private fun SplitFields(
                 tagIds = split.tagIds,
                 error = "Choose a category"
                     .takeIf { ValidationError.SplitCategoryMissing(index) in errors },
-                onCategory = { id -> viewModel.edit { it.selectCategory(split.key, id) } },
+                onCategory = { id -> onEdit { it.selectCategory(split.key, id) } },
                 onTags = { tags ->
-                    viewModel.edit { f -> f.updateSplit(split.key) { it.copy(tagIds = tags) } }
+                    onEdit { f -> f.updateSplit(split.key) { it.copy(tagIds = tags) } }
                 },
                 onCreateCategory = { onCreateCategory(categoryType) },
             )
+            if (split.categoryId == null) PresetHints(ui, HintField.CATEGORY, split.key)
         }
         if (!form.splitMode) {
             content()
@@ -481,7 +624,7 @@ private fun SplitFields(
                         )
                         if (form.splits.size > 1) {
                             IconButton(
-                                onClick = { viewModel.edit { it.removeSplit(split.key) } },
+                                onClick = { onEdit { it.removeSplit(split.key) } },
                             ) {
                                 Icon(
                                     Icons.Outlined.Delete,
@@ -493,7 +636,7 @@ private fun SplitFields(
                     MoneyField(
                         value = split.amount,
                         onValueChange = { value ->
-                            viewModel.edit { f ->
+                            onEdit { f ->
                                 f.updateSplit(split.key) { it.copy(amount = value) }
                             }
                         },
@@ -506,7 +649,7 @@ private fun SplitFields(
                     OutlinedTextField(
                         value = split.note,
                         onValueChange = { value ->
-                            viewModel.edit { f ->
+                            onEdit { f ->
                                 f.updateSplit(split.key) { it.copy(note = value) }
                             }
                         },
@@ -517,7 +660,7 @@ private fun SplitFields(
                         checked = split.hidden,
                         tag = "hide_split_$index",
                         onChange = { value ->
-                            viewModel.edit { f ->
+                            onEdit { f ->
                                 f.updateSplit(split.key) { it.copy(hidden = value) }
                             }
                         },
@@ -532,7 +675,7 @@ private fun SplitFields(
 
     if (!form.splitMode) {
         TextButton(
-            onClick = { viewModel.edit { it.enableSplit() } },
+            onClick = { onEdit { it.enableSplit() } },
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Split into categories") }
         return
@@ -555,13 +698,13 @@ private fun SplitFields(
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
-            onClick = { viewModel.edit { it.addSplit() } },
+            onClick = { onEdit { it.addSplit() } },
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Add split") }
         if (form.type.canBeHidden) {
             val allHidden = form.allSplitsHidden
             TextButton(
-                onClick = { viewModel.edit { it.setAllHidden(!allHidden) } },
+                onClick = { onEdit { it.setAllHidden(!allHidden) } },
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("hide_all_splits"),
@@ -571,7 +714,7 @@ private fun SplitFields(
             onClick = {
                 val extras = form.splits.drop(1)
                     .any { it.categoryId != null || it.amount.isNotEmpty() }
-                if (extras) confirmMerge = true else viewModel.edit { it.disableSplit() }
+                if (extras) confirmMerge = true else onEdit { it.disableSplit() }
             },
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Stop splitting") }
@@ -583,7 +726,7 @@ private fun SplitFields(
             confirmLabel = "Stop splitting",
             onConfirm = {
                 confirmMerge = false
-                viewModel.edit { it.disableSplit() }
+                onEdit { it.disableSplit() }
             },
             onDismiss = { confirmMerge = false },
         )

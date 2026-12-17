@@ -1,5 +1,9 @@
 package com.pesobudget.app.ui.nav
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -13,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,8 +24,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,9 +44,19 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     SETTINGS(Routes.SETTINGS, "Settings", Icons.Outlined.Settings),
 }
 
-/** Five fixed items. The middle one is an action, not a tab. */
+/**
+ * Five fixed items. The middle one is an action, not a tab: a tap adds a transaction and a
+ * long press opens the presets.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
+fun BottomBar(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    onAdd: () -> Unit,
+    onAddLongPress: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
     // Bar labels stop growing early, because five items share the width.
     CappedFontScale(MAX_LABEL_SCALE) {
         NavigationBar {
@@ -52,26 +71,45 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
             }
             item(Tab.DASHBOARD)
             item(Tab.TRANSACTIONS)
-            NavigationBarItem(
-                selected = false,
-                onClick = onAdd,
-                icon = {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        shadowElevation = 8.dp,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Add,
-                            contentDescription = "Add transaction",
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .size(32.dp),
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    // The bar's own item height; filling the height would take the whole screen.
+                    .height(80.dp)
+                    .combinedClickable(
+                        onClickLabel = "Add transaction",
+                        onLongClickLabel = "Presets",
+                        role = Role.Button,
+                        onClick = onAdd,
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAddLongPress()
+                        },
+                    )
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Presets") {
+                                onAddLongPress()
+                                true
+                            },
                         )
-                    }
-                },
-                colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
-            )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 8.dp,
+                ) {
+                    Icon(
+                        Icons.Outlined.Add,
+                        contentDescription = "Add transaction",
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .size(32.dp),
+                    )
+                }
+            }
             item(Tab.STATISTICS)
             item(Tab.SETTINGS)
         }

@@ -15,7 +15,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -25,6 +28,7 @@ import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.ui.components.LocalAppContainer
 import com.pesobudget.app.ui.components.LocalOfferUndo
 import com.pesobudget.app.ui.components.LocalShowMessage
+import com.pesobudget.app.ui.screens.presets.PresetPickerSheet
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,6 +77,8 @@ fun MainScreen() {
         }
     }
 
+    var showPresets by rememberSaveable { mutableStateOf(false) }
+
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = if (route == null) Tab.DASHBOARD else Tab.entries.find { it.route == route }
@@ -96,6 +102,7 @@ fun MainScreen() {
                         selected = tab,
                         onSelect = { navController.openTab(it) },
                         onAdd = { navController.navigate(Routes.add()) { launchSingleTop = true } },
+                        onAddLongPress = { showPresets = true },
                     )
                 }
             },
@@ -105,6 +112,19 @@ fun MainScreen() {
                 Modifier
                     .padding(padding)
                     .consumeWindowInsets(padding),
+            )
+        }
+        if (showPresets) {
+            PresetPickerSheet(
+                onPick = { id ->
+                    showPresets = false
+                    navController.navigate(Routes.add(preset = id)) { launchSingleTop = true }
+                },
+                onCreate = {
+                    showPresets = false
+                    navController.navigate(Routes.PRESETS)
+                },
+                onDismiss = { showPresets = false },
             )
         }
     }

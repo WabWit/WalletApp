@@ -5,16 +5,20 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pesobudget.app.data.entity.CategoryWithTags
+import com.pesobudget.app.data.entity.PresetWithSplits
 import com.pesobudget.app.data.entity.toLedgerEntry
 import com.pesobudget.app.data.repository.AttachmentStore
 import com.pesobudget.app.data.repository.CategoryRepository
 import com.pesobudget.app.data.repository.DeletionManager
+import com.pesobudget.app.data.repository.PresetInput
+import com.pesobudget.app.data.repository.PresetRepository
 import com.pesobudget.app.data.repository.StoredReceipt
 import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.TransactionInput
 import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.data.repository.WalletWithBalance
+import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.TransactionType
@@ -27,9 +31,12 @@ import com.pesobudget.app.domain.usecase.SpendingWarning
 import com.pesobudget.app.domain.usecase.TransactionValidation
 import com.pesobudget.app.domain.usecase.ValidationError
 import com.pesobudget.app.ui.components.Loader
+import com.pesobudget.app.ui.screens.presets.PresetOrigin
+import com.pesobudget.app.ui.screens.presets.presetPrefill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -58,6 +65,8 @@ data class AddEditUiState(
     val categories: List<CategoryWithTags>,
     val original: LedgerEntry?,
     val flags: AddEditFlags,
+    /** The preset this form was started from, if any. */
+    val origin: PresetOrigin? = null,
 ) {
     private val draft = form.toDraft()
     private val allErrors = TransactionValidation.validate(draft)
@@ -128,9 +137,12 @@ class AddEditViewModel(
     private val categories: CategoryRepository,
     private val deletions: DeletionManager,
     private val store: AttachmentStore,
+    private val presets: PresetRepository,
     val time: TimeSource,
 ) : ViewModel() {
     private val id: Long = handle["id"] ?: -1L
+    private val presetId: Long = handle["preset"] ?: -1L
+    private val origin = handle.getStateFlow<PresetOrigin?>(ORIGIN, null)
     private val form = handle.getStateFlow<TransactionForm?>(FORM, null)
     private val original = MutableStateFlow<LedgerEntry?>(null)
     private val flags = MutableStateFlow(AddEditFlags())
@@ -138,13 +150,15 @@ class AddEditViewModel(
 
     private val loader = Loader(viewModelScope) {
         combine(
-            combine(form.filterNotNull(), ready) { f, r -> f to r },
+            combine(form.filterNotNull(), ready, origin) { f, _, o -> f to o },
             wallets.observeAll(),
             categories.observeAll(),
             original,
             flags,
-        ) { (form, _), walletList, categoryList, originalEntry, flagState ->
-            AddEditUiState(form, id > 0, walletList, categoryList, originalEntry, flagState)
+        ) { (form, presetOrigin), walletList, categoryList, originalEntry, flagState ->
+            AddEditUiState(
+                form, id > 0, walletList, categoryList, originalEntry, flagState, presetOrigin,
+            )
         }
     }
     val state = loader.state
@@ -165,9 +179,80 @@ class AddEditViewModel(
             original.value = existing.transaction.toLedgerEntry()
             if (form.value == null) start(TransactionForm.from(existing))
         } else if (form.value == null) {
-            start(newForm())
+            start((if (presetId > 0) presetForm() else null) ?: newForm())
         }
         ready.value = true
+    }
+
+    /** The form a preset pre-fills, or null if the preset is gone. Remembers where it came from. */
+    private suspend fun presetForm(): TransactionForm? =
+        presets.get(presetId)?.let { prefill(it, time.nowMillis()) }
+
+    private suspend fun prefill(
+        preset: PresetWithSplits,
+        dateTime: Long,
+        attachments: List<AttachmentForm> = emptyList(),
+    ): TransactionForm {
+        val result = presetPrefill(
+            preset = preset,
+            wallets = wallets.getAll().map { it.wallet },
+            categories = categories.observeAll().first().map { it.category },
+            dateTime = dateTime,
+            attachments = attachments,
+        )
+        handle[ORIGIN] = result.origin
+        return result.form
+    }
+
+    /** Replaces what is typed with a preset. The date and any receipts stay as they are. */
+    fun loadPreset(id: Long) {
+        viewModelScope.launch {
+            val preset = presets.get(id)
+            val current = form.value
+            if (preset == null || current == null) {
+                flags.update { it.copy(error = "This preset no longer exists.") }
+                return@launch
+            }
+            handle[FORM] = prefill(preset, current.dateTime, current.attachments)
+            flags.update { it.copy(error = null, showErrors = false) }
+        }
+    }
+
+    /** Removes the "From preset" chip. The fields keep what the preset filled in. */
+    fun dismissPresetChip() {
+        handle[ORIGIN] = origin.value?.copy(name = null)
+    }
+
+    /**
+     * Saves what is typed as a preset, not as a transaction. [onResult] gets null once it is
+     * saved, or what is wrong; [formInvalid] says the fields themselves need attention.
+     */
+    fun saveAsPreset(name: String, onResult: (error: String?, formInvalid: Boolean) -> Unit) {
+        val current = form.value ?: return
+        viewModelScope.launch {
+            val draft = current.toDraft()
+            val result = presets.createPreset(
+                PresetInput(
+                    name = name,
+                    type = draft.type,
+                    walletId = draft.walletId,
+                    toWalletId = draft.toWalletId,
+                    amount = draft.amount,
+                    feeAmount = draft.fee,
+                    feePayer = draft.feePayer,
+                    note = draft.note?.takeIf { it.isNotBlank() },
+                    splits = draft.splits,
+                ),
+            )
+            when (result) {
+                is Outcome.Success -> onResult(null, false)
+                is Outcome.Failure -> {
+                    val invalid = result.error is AppError.Validation
+                    if (invalid) flags.update { it.copy(showErrors = true) }
+                    onResult(result.error.message, invalid)
+                }
+            }
+        }
     }
 
     private suspend fun newForm(): TransactionForm {
@@ -314,5 +399,6 @@ class AddEditViewModel(
         const val FORM = "form"
         const val INITIAL = "initial"
         const val CAMERA = "camera_path"
+        const val ORIGIN = "preset_origin"
     }
 }
