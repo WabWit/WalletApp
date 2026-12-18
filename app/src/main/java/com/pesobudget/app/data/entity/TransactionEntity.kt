@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.LedgerEntry
+import com.pesobudget.app.domain.money.WalletAmount
 
 @Entity(
     tableName = "transactions",
@@ -37,7 +38,11 @@ data class TransactionEntity(
     val type: TransactionType,
     /** Epoch milliseconds. */
     val dateTime: Long,
-    val walletId: Long,
+    /**
+     * A transfer's source wallet. Null for an expense or income, whose wallets are the ones
+     * on its splits.
+     */
+    val walletId: Long?,
     val toWalletId: Long? = null,
     val amount: Long,
     @ColumnInfo(defaultValue = "0") val feeAmount: Long = 0,
@@ -47,5 +52,11 @@ data class TransactionEntity(
     val updatedAt: Long,
 )
 
-fun TransactionEntity.toLedgerEntry(): LedgerEntry =
-    LedgerEntry(type, walletId, toWalletId, amount, feeAmount, feePayer)
+/** The balance effect of this transaction, given its [splits] (none for a transfer). */
+fun TransactionEntity.toLedgerEntry(splits: List<SplitEntity>): LedgerEntry = LedgerEntry(
+    type, walletId, toWalletId, amount, feeAmount, feePayer,
+    legs = splits.map { WalletAmount(it.walletId, it.amount) },
+)
+
+fun TransactionWithDetails.toLedgerEntry(): LedgerEntry =
+    transaction.toLedgerEntry(splits.map { it.split })

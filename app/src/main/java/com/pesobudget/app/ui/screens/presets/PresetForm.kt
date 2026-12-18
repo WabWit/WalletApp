@@ -56,7 +56,7 @@ fun presetPrefill(
         if (id == null) return null
         val wallet = walletById[id] ?: return null
         if (blankArchived && wallet.isArchived) {
-            hints += PresetHint(field, wallet.name)
+            PresetHint(field, wallet.name).let { if (it !in hints) hints += it }
             return null
         }
         return id
@@ -74,8 +74,16 @@ fun presetPrefill(
         if (category != null && !usable) {
             hints += PresetHint(HintField.CATEGORY, category.name, splitKey = index)
         }
+        // A split in the preset's own wallet follows the form's wallet; any other names its own,
+        // and one whose wallet is archived is left to be chosen.
+        val splitWallet = walletOrNull(s.split.walletId, HintField.WALLET)
         SplitForm(
             key = index,
+            walletId = when {
+                splitWallet == walletId -> null
+                splitWallet == null -> SplitForm.NO_WALLET
+                else -> splitWallet
+            },
             categoryId = if (usable) s.split.categoryId else null,
             amount = Money.toPlain(s.split.amount),
             note = s.split.note.orEmpty(),

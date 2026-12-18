@@ -14,6 +14,8 @@ import com.pesobudget.app.domain.model.TransactionType
 /**
  * A saved starting point for a transaction. It has the same shape as a transaction, without a
  * date. A preset's wallets cannot be deleted while it exists, so it never loses its meaning.
+ * For an expense or income, [PresetEntity.walletId] is the wallet of its first split, and each
+ * split names its own.
  */
 @Entity(
     tableName = "transaction_presets",
@@ -71,13 +73,21 @@ data class PresetEntity(
             childColumns = ["categoryId"],
             onDelete = ForeignKey.RESTRICT,
         ),
+        ForeignKey(
+            entity = WalletEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["walletId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
     ],
-    indices = [Index("presetId"), Index("categoryId")],
+    indices = [Index("presetId"), Index("categoryId"), Index("walletId")],
 )
 data class PresetSplitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val presetId: Long,
     val categoryId: Long,
+    /** The wallet this line's amount comes out of or goes into. */
+    val walletId: Long,
     val amount: Long,
     val note: String? = null,
     @ColumnInfo(defaultValue = "0") val excludedFromStatistics: Boolean = false,

@@ -82,15 +82,26 @@ class BackupCompatibilityTest {
             zip.readBytes().toString(Charsets.UTF_8)
         }
 
-        // Only the time of writing differs, plus what versions 3 to 6 added: custom totals, the
-        // flag, which every split of an old backup gets as false, and an empty list of presets.
+        // Only the time of writing differs, plus what versions 3 to 7 added: custom totals, the
+        // flag, which every split of an old backup gets as false, an empty list of presets, and
+        // the wallet, which moves from each expense and income down to its splits.
         val original = plain(JSONObject(document))
+        val transactions = (original.getValue("transactions") as List<*>).map { it as Map<*, *> }
+        val walletOf = transactions.associate { it["id"] to it["walletId"] }
         val splits = (original.getValue("splits") as List<*>)
-            .map { (it as Map<*, *>) + ("excludedFromStatistics" to false) }
+            .map {
+                (it as Map<*, *>) + mapOf(
+                    "excludedFromStatistics" to false,
+                    "walletId" to walletOf[it["transactionId"]],
+                )
+            }
         val upgraded = original + mapOf(
-            "version" to 6L,
+            "version" to 7L,
             "customTotals" to emptyList<Any?>(),
             "presets" to emptyList<Any?>(),
+            "transactions" to transactions.map {
+                if (it["type"] == "TRANSFER") it else it + ("walletId" to null)
+            },
             "splits" to splits,
         )
         assertEquals(upgraded - "createdAt", plain(JSONObject(written)) - "createdAt")

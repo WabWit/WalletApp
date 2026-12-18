@@ -19,7 +19,9 @@ import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.walletOf
 import com.pesobudget.app.domain.money.LedgerEntry
+import com.pesobudget.app.domain.money.WalletAmount
 import com.pesobudget.app.domain.usecase.LedgerRules
 import com.pesobudget.app.domain.usecase.StatsMath
 import com.pesobudget.app.domain.usecase.TimedAmount
@@ -102,15 +104,17 @@ class TransactionRepository(
         val existing = input.id?.let {
             dao.getDetails(it) ?: return invalid("This transaction no longer exists.")
         }
-        val walletId = requireNotNull(draft.walletId)
+        // A transfer has a source and a destination. Anything else has the wallet of each split.
+        val splits = if (transfer) emptyList() else draft.splits
+        val walletId = if (transfer) requireNotNull(draft.walletId) else null
         val toWalletId = if (transfer) requireNotNull(draft.toWalletId) else null
-        for (id in listOfNotNull(walletId, toWalletId)) {
+        val splitWalletIds = splits.map { requireNotNull(draft.walletOf(it)) }
+        val originalEntry = existing?.toLedgerEntry()
+        for (id in (listOfNotNull(walletId, toWalletId) + splitWalletIds).distinct()) {
             val wallet = db.walletDao().getById(id)
                 ?: return invalid("The selected wallet no longer exists.")
             if (draft.type == TransactionType.INCOME &&
-                !LedgerRules.mayReceiveIncome(
-                    id, wallet.type, existing?.transaction?.toLedgerEntry(),
-                )
+                !LedgerRules.mayReceiveIncome(id, wallet.type, originalEntry)
             ) {
                 return invalid(
                     "Income can’t go into a debt wallet. Record money paid into it as a transfer.",
@@ -132,10 +136,20 @@ class TransactionRepository(
             createdAt = existing?.transaction?.createdAt ?: now,
             updatedAt = now,
         )
-        archivedGuard(existing?.transaction?.toLedgerEntry(), entity.toLedgerEntry())
-            ?.let { return Outcome.Failure(it) }
+        // An archived wallet stays at zero, so no split may change what one holds.
+        val after = LedgerEntry(
+            type = draft.type,
+            walletId = walletId,
+            toWalletId = toWalletId,
+            amount = entity.amount,
+            fee = entity.feeAmount,
+            feePayer = entity.feePayer,
+            legs = splits.mapIndexed { index, split ->
+                WalletAmount(splitWalletIds[index], requireNotNull(split.amount))
+            },
+        )
+        archivedGuard(originalEntry, after)?.let { return Outcome.Failure(it) }
 
-        val splits = if (transfer) emptyList() else draft.splits
         val expected =
             if (draft.type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         val alreadyUsed = existing?.splits.orEmpty().map { it.split.categoryId }.toSet()
@@ -167,6 +181,7 @@ class TransactionRepository(
                 SplitEntity(
                     transactionId = id,
                     categoryId = requireNotNull(split.categoryId),
+                    walletId = splitWalletIds[index],
                     amount = requireNotNull(split.amount),
                     note = split.note?.trim()?.ifEmpty { null },
                     sortOrder = index,
@@ -231,7 +246,7 @@ class TransactionRepository(
     suspend fun delete(id: Long): Outcome<DeletedTransaction> = db.withTransaction {
         val details = dao.getDetails(id)
             ?: return@withTransaction invalid("This transaction no longer exists.")
-        archivedGuard(details.transaction.toLedgerEntry(), null)
+        archivedGuard(details.toLedgerEntry(), null)
             ?.let { return@withTransaction Outcome.Failure(it) }
         dao.delete(id)
         Outcome.Success(DeletedTransaction(details))
@@ -241,9 +256,10 @@ class TransactionRepository(
         val details = deleted.details
         val transaction = details.transaction
         if (dao.getDetails(transaction.id) != null) return@withTransaction Outcome.Success(Unit)
-        archivedGuard(null, transaction.toLedgerEntry())
+        archivedGuard(null, details.toLedgerEntry())
             ?.let { return@withTransaction Outcome.Failure(it) }
-        val walletIds = listOfNotNull(transaction.walletId, transaction.toWalletId)
+        val walletIds = listOfNotNull(transaction.walletId, transaction.toWalletId) +
+            details.splits.map { it.split.walletId }
         if (walletIds.any { db.walletDao().getById(it) == null }) {
             return@withTransaction invalid("Cannot undo: a wallet no longer exists.")
         }

@@ -1,6 +1,7 @@
 package com.pesobudget.app.data
 
 import android.net.Uri
+import com.pesobudget.app.data.entity.primaryWallet
 import com.pesobudget.app.data.repository.AttachmentRef
 import com.pesobudget.app.data.repository.BudgetInput
 import com.pesobudget.app.data.repository.CategoryInput
@@ -158,7 +159,7 @@ class RepositoryTest {
 
         val summary = repo.wallets.observeAll().first().summary()
         assertEquals(500, summary.netWorth)
-        assertEquals("A", repo.transactions.get(id)!!.wallet.name)
+        assertEquals("A", repo.transactions.get(id)!!.primaryWallet.name)
     }
 
     @Test

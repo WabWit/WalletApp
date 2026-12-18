@@ -41,7 +41,7 @@ object LedgerRules {
         }
         val newlyDrawn = type == TransactionType.EXPENSE && (
             original == null || original.type != TransactionType.EXPENSE ||
-                original.walletId != walletId
+                walletId !in original.walletIds()
             )
         return warning.takeIf { newlyDrawn }
     }
@@ -52,5 +52,5 @@ object LedgerRules {
      */
     fun mayReceiveIncome(walletId: Long, walletType: WalletType, original: LedgerEntry?): Boolean =
         walletType != WalletType.DEBT ||
-            (original?.type == TransactionType.INCOME && original.walletId == walletId)
+            (original?.type == TransactionType.INCOME && walletId in original.walletIds())
 }

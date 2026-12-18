@@ -26,13 +26,19 @@ fun WalletWithTotals.derivedBalance(): Long = WalletBalance.derive(
     BalanceTotals(income, expense, outSourcePays, outDestinationPays, incoming, incomingFees),
 )
 
-/** One aggregate per line of the balance formula; [WalletBalance.derive] combines them. */
+/**
+ * One aggregate per line of the balance formula; [WalletBalance.derive] combines them. Income
+ * and expenses are summed over splits, each in its own wallet; a transfer has no splits and
+ * moves money between the wallets on the transaction itself.
+ */
 private const val WALLETS_WITH_TOTALS = """
     SELECT w.*,
-      (SELECT COALESCE(SUM(amount), 0) FROM transactions
-        WHERE walletId = w.id AND type = 'INCOME') AS income,
-      (SELECT COALESCE(SUM(amount), 0) FROM transactions
-        WHERE walletId = w.id AND type = 'EXPENSE') AS expense,
+      (SELECT COALESCE(SUM(s.amount), 0) FROM transaction_splits s
+        INNER JOIN transactions t ON t.id = s.transactionId
+        WHERE s.walletId = w.id AND t.type = 'INCOME') AS income,
+      (SELECT COALESCE(SUM(s.amount), 0) FROM transaction_splits s
+        INNER JOIN transactions t ON t.id = s.transactionId
+        WHERE s.walletId = w.id AND t.type = 'EXPENSE') AS expense,
       (SELECT COALESCE(SUM(amount + feeAmount), 0) FROM transactions
         WHERE walletId = w.id AND type = 'TRANSFER' AND feePayer = 'SOURCE') AS outSourcePays,
       (SELECT COALESCE(SUM(amount), 0) FROM transactions
@@ -76,7 +82,11 @@ interface WalletDao {
     @Query("UPDATE wallets SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun setSortOrder(id: Long, sortOrder: Int)
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE walletId = :id OR toWalletId = :id")
+    /** Transactions that move money in or out of the wallet: transfers, and splits. */
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM transactions WHERE walletId = :id OR toWalletId = :id) + " +
+            "(SELECT COUNT(DISTINCT transactionId) FROM transaction_splits WHERE walletId = :id)",
+    )
     suspend fun transactionCount(id: Long): Int
 
     @Query("DELETE FROM wallets WHERE id = :id")

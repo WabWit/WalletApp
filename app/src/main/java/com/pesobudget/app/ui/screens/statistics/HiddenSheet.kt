@@ -94,8 +94,7 @@ private fun HiddenSplitRow(
     val category = split.category
     val note = split.split.note?.takeIf { it.isNotBlank() }
         ?: transaction.note?.takeIf { it.isNotBlank() }
-    val wallet = item.transaction.wallet.name +
-        if (item.transaction.wallet.isArchived) " (archived)" else ""
+    val wallet = split.wallet.name + if (split.wallet.isArchived) " (archived)" else ""
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
 

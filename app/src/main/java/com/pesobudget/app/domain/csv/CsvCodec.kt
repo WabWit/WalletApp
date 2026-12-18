@@ -6,6 +6,7 @@ import com.pesobudget.app.domain.model.CsvSplit
 import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.walletOf
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.usecase.NameRules
 import java.time.LocalDate
@@ -17,7 +18,9 @@ import java.time.format.DateTimeParseException
 /**
  * Reads and writes the transaction CSV. One row per split; a transfer is a single row.
  * A split transaction is a run of consecutive rows with identical shared columns whose
- * split amounts add up to the transaction amount.
+ * split amounts add up to the transaction amount. The `wallet` column of an expense or income
+ * row is the wallet of that row's split, so the rows of one transaction may differ in it; the
+ * first row's wallet stands for the transaction. A transfer's is its source.
  */
 object CsvCodec {
     private const val EXCLUDED_COLUMN = "excluded_from_stats"
@@ -29,6 +32,7 @@ object CsvCodec {
     /** Files written before [EXCLUDED_COLUMN] existed are still read. */
     private val OLDER_HEADER = HEADER - EXCLUDED_COLUMN
     private const val TAG_SEPARATOR = "|"
+    private val WALLET_INDEX = HEADER.indexOf("wallet")
 
     fun export(transactions: List<CsvTransaction>): String = buildString {
         appendRow(HEADER)
@@ -49,8 +53,9 @@ object CsvCodec {
                 appendRow(shared + listOf("", "", "", "", t.note.orEmpty(), "0"))
             } else {
                 for (s in t.splits) {
+                    // Each row of a split transaction names its own split's wallet.
                     appendRow(
-                        shared + listOf(
+                        shared.toMutableList().also { it[WALLET_INDEX] = t.walletOf(s) } + listOf(
                             s.category,
                             Money.toPlain(s.amount),
                             s.note.orEmpty(),
@@ -115,7 +120,16 @@ object CsvCodec {
             current.allocated += split.amount
             when {
                 current.allocated == current.transaction.amount -> {
-                    transactions += current.transaction.copy(splits = current.splits.toList())
+                    // A split in the transaction's own wallet leaves its wallet unsaid.
+                    val own = CsvImportPlanner.nameKey(current.transaction.wallet)
+                    val splits = current.splits.map {
+                        if (it.wallet != null && CsvImportPlanner.nameKey(it.wallet) == own) {
+                            it.copy(wallet = null)
+                        } else {
+                            it
+                        }
+                    }
+                    transactions += current.transaction.copy(splits = splits)
                     pending = null
                 }
                 current.allocated > current.transaction.amount -> {
@@ -140,7 +154,6 @@ object CsvCodec {
 
     private fun CsvTransaction.sharesColumnsWith(other: CsvTransaction): Boolean =
         dateTime == other.dateTime && type == other.type &&
-            wallet.equals(other.wallet, ignoreCase = true) &&
             amount == other.amount && note == other.note
 
     private fun fail(message: String): Nothing = throw RowException(message)
@@ -217,7 +230,7 @@ object CsvCodec {
             .map { checked(it, "tag") }
             .distinctBy(CsvImportPlanner::nameKey)
         val split = CsvSplit(
-            category, splitAmount, column("split_note").ifEmpty { null }, tags, excluded,
+            category, splitAmount, column("split_note").ifEmpty { null }, tags, excluded, wallet,
         )
         return CsvTransaction(
             dateTime, type, wallet, amount = amount, note = note, splits = listOf(split),

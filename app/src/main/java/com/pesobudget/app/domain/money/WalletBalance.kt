@@ -4,21 +4,45 @@ import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 
-/** The parts of a transaction that affect wallet balances. */
+/** [amount] of an expense or income that comes out of, or goes into, one wallet. */
+data class WalletAmount(val walletId: Long, val amount: Long)
+
+/**
+ * The parts of a transaction that affect wallet balances.
+ *
+ * A transfer's money moves from [walletId] to [toWalletId]. An expense or income moves
+ * through the wallets of its [legs], one per split. Without any legs it is a single split for
+ * the whole [amount] in [walletId], which is how the Add screen describes one that is not split.
+ */
 data class LedgerEntry(
     val type: TransactionType,
-    val walletId: Long,
+    val walletId: Long?,
     val toWalletId: Long? = null,
     val amount: Long,
     val fee: Long = 0,
     val feePayer: FeePayer = FeePayer.SOURCE,
-)
+    val legs: List<WalletAmount> = emptyList(),
+) {
+    /** What an expense or income draws from or pays into each wallet. Empty for a transfer. */
+    fun walletLegs(): List<WalletAmount> = when {
+        type == TransactionType.TRANSFER -> emptyList()
+        legs.isNotEmpty() -> legs
+        walletId != null -> listOf(WalletAmount(walletId, amount))
+        else -> emptyList()
+    }
+
+    /** Every wallet this entry changes the balance of. */
+    fun walletIds(): Set<Long> = when (type) {
+        TransactionType.TRANSFER -> setOfNotNull(walletId, toWalletId)
+        else -> walletLegs().map { it.walletId }.toSet()
+    }
+}
 
 /** One field per aggregate line of the balance formula, for a single wallet. */
 data class BalanceTotals(
-    /** SUM(amount) of INCOME where walletId = w. */
+    /** SUM(split.amount) of INCOME splits where split.walletId = w. */
     val income: Long = 0,
-    /** SUM(amount) of EXPENSE where walletId = w. */
+    /** SUM(split.amount) of EXPENSE splits where split.walletId = w. */
     val expense: Long = 0,
     /** SUM(amount + feeAmount) of TRANSFER where walletId = w and feePayer = SOURCE. */
     val outSourcePays: Long = 0,
@@ -55,8 +79,10 @@ object WalletBalance {
         var incomingFees = 0L
         for (e in entries) {
             when (e.type) {
-                TransactionType.INCOME -> if (e.walletId == walletId) income += e.amount
-                TransactionType.EXPENSE -> if (e.walletId == walletId) expense += e.amount
+                TransactionType.INCOME ->
+                    income += e.walletLegs().filter { it.walletId == walletId }.sumOf { it.amount }
+                TransactionType.EXPENSE ->
+                    expense += e.walletLegs().filter { it.walletId == walletId }.sumOf { it.amount }
                 TransactionType.TRANSFER -> {
                     if (e.walletId == walletId) {
                         when (e.feePayer) {

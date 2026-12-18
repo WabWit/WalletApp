@@ -32,10 +32,15 @@ interface PresetDao {
     @Query("SELECT COALESCE(MAX(sortOrder) + 1, 0) FROM transaction_presets")
     suspend fun nextSortOrder(): Int
 
-    /** The first preset, in list order, that has [walletId] as its wallet or destination. */
+    /**
+     * The first preset, in list order, that has [walletId] as its wallet or destination, or as
+     * the wallet of one of its splits.
+     */
     @Query(
-        "SELECT name FROM transaction_presets " +
-            "WHERE walletId = :walletId OR toWalletId = :walletId ORDER BY sortOrder, id LIMIT 1",
+        "SELECT p.name FROM transaction_presets p " +
+            "WHERE p.walletId = :walletId OR p.toWalletId = :walletId OR EXISTS " +
+            "(SELECT 1 FROM preset_splits s WHERE s.presetId = p.id AND s.walletId = :walletId) " +
+            "ORDER BY p.sortOrder, p.id LIMIT 1",
     )
     suspend fun firstNameUsingWallet(walletId: Long): String?
 

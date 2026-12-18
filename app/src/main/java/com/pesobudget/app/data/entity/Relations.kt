@@ -8,6 +8,8 @@ data class SplitWithDetails(
     @Embedded val split: SplitEntity,
     @Relation(parentColumn = "categoryId", entityColumn = "id")
     val category: CategoryEntity,
+    @Relation(parentColumn = "walletId", entityColumn = "id")
+    val wallet: WalletEntity,
     @Relation(
         parentColumn = "id",
         entityColumn = "id",
@@ -22,8 +24,9 @@ data class SplitWithDetails(
 
 data class TransactionWithDetails(
     @Embedded val transaction: TransactionEntity,
+    /** A transfer's source. Null for an expense or income: see [splitWallets]. */
     @Relation(parentColumn = "walletId", entityColumn = "id")
-    val wallet: WalletEntity,
+    val wallet: WalletEntity?,
     @Relation(parentColumn = "toWalletId", entityColumn = "id")
     val toWallet: WalletEntity?,
     @Relation(entity = SplitEntity::class, parentColumn = "id", entityColumn = "transactionId")
@@ -31,6 +34,17 @@ data class TransactionWithDetails(
     @Relation(parentColumn = "id", entityColumn = "transactionId")
     val attachments: List<AttachmentEntity>,
 )
+
+/**
+ * The wallet that stands for the transaction where only one can be named: a transfer's source,
+ * or the wallet of an expense's or income's first split.
+ */
+val TransactionWithDetails.primaryWallet: WalletEntity
+    get() = wallet ?: orderedSplits().first().wallet
+
+/** The wallets an expense or income's splits use, in split order, each once. */
+val TransactionWithDetails.splitWallets: List<WalletEntity>
+    get() = orderedSplits().map { it.wallet }.distinctBy { it.id }
 
 /** Some split is left out of Statistics. A transfer has no splits, so it never is. */
 val TransactionWithDetails.anySplitHidden: Boolean

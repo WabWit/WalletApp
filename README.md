@@ -265,14 +265,18 @@ A custom total is a named sum of wallet balances. It is worked out each time fro
 - **DataStore**: theme choice and whether onboarding is finished.
 - **Receipts**: private files under `files/receipts/`, with thumbnails in `receipts/thumbs/`.
 
-The database is at version 6. Older databases are upgraded in place: `MIGRATION_1_2` and
+The database is at version 7. Older databases are upgraded in place: `MIGRATION_1_2` and
 `MIGRATION_2_3` (which adds `transactions.excludedFromStatistics`, false for every existing
 row) are kept as they were. `MIGRATION_3_4` removes the table that version 2 added for a
 feature this app no longer has and adds the three custom totals tables. `MIGRATION_4_5` moves
 the hide-from-statistics flag down to `transaction_splits.excludedFromStatistics`: every split
 gets the value its transaction had, and `transactions` is rebuilt without the column, keeping
 its rows, ids, indices and foreign keys. `MIGRATION_5_6` only adds the three transaction preset
-tables and their indices. Nothing else is touched. An older build cannot open an upgraded database, so back up
+tables and their indices. `MIGRATION_6_7` gives each split its own wallet: `transaction_splits.walletId`
+and `preset_splits.walletId` start as the wallet of the transaction or preset the split belongs
+to, so no balance or statistic changes; `transactions.walletId` becomes optional and is cleared
+on expenses and income (a transfer keeps its source). `transactions`, `transaction_splits` and
+`preset_splits` are rebuilt for that, keeping their rows, ids, indices and receipts. An older build cannot open an upgraded database, so back up
 before installing a newer build if you may want to go back.
 
 A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
@@ -398,7 +402,7 @@ backup.json
 receipts/<file name>      one entry per receipt image
 ```
 
-`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`6`), `createdAt`, and one
+`backup.json` holds `format` (`"pesobudget-backup"`), `version` (`7`), `createdAt`, and one
 array per table:
 
 | Array | Fields |
@@ -406,15 +410,16 @@ array per table:
 | `wallets` | `id`, `name`, `type`, `initialBalance`, `color`, `icon`, `isArchived`, `sortOrder`, `createdAt` |
 | `categories` | `id`, `name`, `type`, `icon`, `color`, `isArchived`, `sortOrder` |
 | `tags` | `id`, `categoryId`, `name` |
-| `transactions` | `id`, `type`, `dateTime`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt` |
-| `splits` | `id`, `transactionId`, `categoryId`, `amount`, `note`, `sortOrder`, `excludedFromStatistics` |
+| `transactions` | `id`, `type`, `dateTime`, `walletId` (a transfer's source; `null` for an expense or income), `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `createdAt`, `updatedAt` |
+| `splits` | `id`, `transactionId`, `categoryId`, `walletId`, `amount`, `note`, `sortOrder`, `excludedFromStatistics` |
 | `splitTags` | `splitId`, `tagId` |
 | `attachments` | `id`, `transactionId`, `localPath`, `mimeType`, `createdAt` |
 | `budgets` | `id`, `categoryId`, `amount`, `periodType`, `periodLengthDays`, `startDate`, `isActive`, `createdAt` |
 | `customTotals` | `id`, `name`, `mode`, `sortOrder`, `isVisible`, `createdAt`, `updatedAt`, `types` (wallet type names), `walletIds` |
-| `presets` | `id`, `name`, `type`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `sortOrder`, `createdAt`, `updatedAt`, and `splits`: each with `id`, `categoryId`, `amount`, `note`, `excludedFromStatistics`, `sortOrder` and `tags` (tag ids) |
+| `presets` | `id`, `name`, `type`, `walletId`, `toWalletId`, `amount`, `feeAmount`, `feePayer`, `note`, `sortOrder`, `createdAt`, `updatedAt`, and `splits`: each with `id`, `categoryId`, `walletId`, `amount`, `note`, `excludedFromStatistics`, `sortOrder` and `tags` (tag ids) |
 
-Money is in centavos, timestamps are epoch milliseconds, `startDate` is `yyyy-MM-dd`, colours
+Restoring a version 6 or older backup gives every split the wallet its transaction had (every
+preset split, its preset's), and clears the transaction's. Money is in centavos, timestamps are epoch milliseconds, `startDate` is `yyyy-MM-dd`, colours
 are ARGB integers, enums are their names, and absent values are `null`. `localPath` equals the
 zip entry name. Thumbnails are rebuilt on restore; preferences are not included. Backups are
 not encrypted.

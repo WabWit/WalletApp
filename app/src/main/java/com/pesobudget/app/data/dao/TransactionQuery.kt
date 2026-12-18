@@ -52,9 +52,10 @@ object TransactionQuery {
         }
         if (filter.walletIds.isNotEmpty()) {
             val list = marks(filter.walletIds.size)
-            clauses += "(t.walletId IN ($list) OR t.toWalletId IN ($list))"
-            args.addAll(filter.walletIds)
-            args.addAll(filter.walletIds)
+            clauses += "(t.walletId IN ($list) OR t.toWalletId IN ($list) OR EXISTS " +
+                "(SELECT 1 FROM transaction_splits s WHERE s.transactionId = t.id " +
+                "AND s.walletId IN ($list)))"
+            repeat(3) { args.addAll(filter.walletIds) }
         }
         if (filter.categoryIds.isNotEmpty()) {
             clauses += "EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transactionId = t.id " +
@@ -121,6 +122,11 @@ object TransactionQuery {
                 "EXISTS (SELECT 1 FROM wallets w " +
                     "WHERE (w.id = t.walletId OR w.id = t.toWalletId) " +
                     "AND w.name LIKE ? ESCAPE '\\')",
+            )
+            like(
+                "EXISTS (SELECT 1 FROM transaction_splits s " +
+                    "INNER JOIN wallets w ON w.id = s.walletId " +
+                    "WHERE s.transactionId = t.id AND w.name LIKE ? ESCAPE '\\')",
             )
 
             // "₱1,234.5" searches amounts as the plain text 1234.5.
