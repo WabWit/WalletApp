@@ -361,9 +361,9 @@ internal fun TransactionFields(
         selected = form.walletId,
         exclude = null,
         error = errorIf(ValidationError.WalletMissing, "Choose a wallet"),
-        onSelect = { id -> onEdit { it.copy(walletId = id) } },
+        onSelect = { id -> onEdit { it.withWallet(id) } },
     )
-    if (form.walletId == null) PresetHints(ui, HintField.WALLET)
+    if (form.walletId == null || form.anyWalletToChoose) PresetHints(ui, HintField.WALLET)
     val source = ui.wallets.find { it.wallet.id == form.walletId }?.wallet
     if (form.type == TransactionType.EXPENSE) {
         val note = when (source?.type) {

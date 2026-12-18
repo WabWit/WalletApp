@@ -11,6 +11,7 @@ import com.pesobudget.app.data.entity.TransactionEntity
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.entity.WalletEntity
 import com.pesobudget.app.data.entity.orderedSplits
+import com.pesobudget.app.data.entity.primaryWallet
 import com.pesobudget.app.domain.csv.CsvCategoryRef
 import com.pesobudget.app.domain.csv.CsvCodec
 import com.pesobudget.app.domain.csv.CsvImportPlanner
@@ -23,6 +24,7 @@ import com.pesobudget.app.domain.model.CsvSplit
 import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
+import com.pesobudget.app.domain.model.walletOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -162,7 +164,8 @@ class CsvRepository(
                 TransactionEntity(
                     type = row.type,
                     dateTime = row.dateTime.atZone(zone).toInstant().toEpochMilli(),
-                    walletId = wallet(row.wallet),
+                    // An expense or income has the wallets of its splits.
+                    walletId = if (transfer) wallet(row.wallet) else null,
                     toWalletId = if (transfer) wallet(requireNotNull(row.toWallet)) else null,
                     amount = row.amount,
                     feeAmount = if (transfer) row.fee else 0,
@@ -183,6 +186,7 @@ class CsvRepository(
                     SplitEntity(
                         transactionId = id,
                         categoryId = categoryId,
+                        walletId = wallet(row.walletOf(split)),
                         amount = split.amount,
                         note = split.note,
                         sortOrder = index,
@@ -246,7 +250,7 @@ class CsvRepository(
     private fun TransactionWithDetails.toCsv(zone: ZoneId) = CsvTransaction(
         dateTime = Instant.ofEpochMilli(transaction.dateTime).atZone(zone).toLocalDateTime(),
         type = transaction.type,
-        wallet = wallet.name,
+        wallet = primaryWallet.name,
         toWallet = toWallet?.name,
         amount = transaction.amount,
         fee = transaction.feeAmount,
@@ -259,6 +263,8 @@ class CsvRepository(
                 note = item.split.note,
                 tags = item.tags.map { it.name }.sortedBy { it.lowercase() },
                 excludedFromStatistics = item.split.excludedFromStatistics,
+                // Only a split outside the first one's wallet says which wallet it is.
+                wallet = item.wallet.name.takeIf { it != primaryWallet.name },
             )
         },
     )

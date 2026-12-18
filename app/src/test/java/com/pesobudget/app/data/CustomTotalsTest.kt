@@ -251,7 +251,7 @@ class CustomTotalsTest {
             )
             // The document has the array and not the old one.
             val json = JSONObject(document(bytes))
-            assertEquals(6, json.getInt("version"))
+            assertEquals(7, json.getInt("version"))
             assertEquals(3, json.getJSONArray("customTotals").length())
             assertTrue(!json.has("savingsBuckets"))
             // New rows continue after the restored ids.
@@ -276,6 +276,7 @@ class CustomTotalsTest {
         val current = document(ByteArrayOutputStream().also { repo.backups.write(it) }.toByteArray())
 
         val v3 = JSONObject(current).apply {
+            asBeforeSplitWallets()
             put("version", 3)
             remove("customTotals")
             // Before version 5 the flag sat on the transaction, not on its splits.

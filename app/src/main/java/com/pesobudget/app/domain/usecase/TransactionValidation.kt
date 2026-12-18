@@ -3,6 +3,7 @@ package com.pesobudget.app.domain.usecase
 import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.walletOf
 
 sealed interface ValidationError {
     data object AmountNotPositive : ValidationError
@@ -27,7 +28,13 @@ object TransactionValidation {
     fun validate(draft: TransactionDraft): List<ValidationError> = buildList {
         val amount = draft.amount
         if (amount == null || amount <= 0) add(ValidationError.AmountNotPositive)
-        if (draft.walletId == null) add(ValidationError.WalletMissing)
+        // A transfer needs its source. Anything else needs a wallet for every split.
+        val noWallet = if (draft.type == TransactionType.TRANSFER || draft.splits.isEmpty()) {
+            draft.walletId == null
+        } else {
+            draft.splits.any { draft.walletOf(it) == null }
+        }
+        if (noWallet) add(ValidationError.WalletMissing)
 
         if (draft.type == TransactionType.TRANSFER) {
             if (draft.toWalletId == null) {

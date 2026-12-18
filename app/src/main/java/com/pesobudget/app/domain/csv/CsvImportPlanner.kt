@@ -3,6 +3,7 @@ package com.pesobudget.app.domain.csv
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.CsvTransaction
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.model.walletOf
 
 data class CsvCategoryRef(val type: CategoryType, val name: String)
 
@@ -59,7 +60,7 @@ object CsvImportPlanner {
         val knownCategories = categories.map { it.type to nameKey(it.name) }.toSet()
 
         val wallets = incoming
-            .flatMap { listOfNotNull(it.wallet, it.toWallet) }
+            .flatMap { t -> listOfNotNull(t.wallet, t.toWallet) + t.splits.mapNotNull { it.wallet } }
             .distinctBy(::nameKey)
             .filter { nameKey(it) !in knownWallets }
 
@@ -80,7 +81,8 @@ object CsvImportPlanner {
     private fun CsvTransaction.identity(): List<Any?> = listOf(
         dateTime,
         type,
-        nameKey(wallet),
+        // An expense or income has the wallets of its splits, below.
+        if (type == TransactionType.TRANSFER) nameKey(wallet) else null,
         toWallet?.let(::nameKey),
         amount,
         fee,
@@ -88,6 +90,7 @@ object CsvImportPlanner {
         note,
         splits.map { split ->
             listOf(
+                nameKey(walletOf(split)),
                 nameKey(split.category),
                 split.amount,
                 split.note,

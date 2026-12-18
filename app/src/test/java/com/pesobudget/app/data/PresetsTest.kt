@@ -428,7 +428,7 @@ class PresetsTest {
 
         val bytes = ByteArrayOutputStream().also { repo.backups.write(it) }.toByteArray()
         val document = JSONObject(json(bytes))
-        assertEquals(6, document.getInt("version"))
+        assertEquals(7, document.getInt("version"))
         val presets = document.getJSONArray("presets")
         assertEquals(3, presets.length())
         val groceries = (0 until 3).map { presets.getJSONObject(it) }.first { it.getString("name") == "Groceries" }
@@ -479,6 +479,7 @@ class PresetsTest {
 
         // An app before presets wrote version 5, with no such array.
         val v5 = JSONObject(current).apply {
+            asBeforeSplitWallets()
             put("version", 5)
             remove("presets")
         }.toString()

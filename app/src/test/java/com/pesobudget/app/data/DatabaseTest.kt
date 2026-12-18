@@ -2,6 +2,7 @@ package com.pesobudget.app.data
 
 import android.database.sqlite.SQLiteConstraintException
 import com.pesobudget.app.data.TestData.category
+import com.pesobudget.app.data.TestData.ledgerEntries
 import com.pesobudget.app.data.TestData.rawTransaction
 import com.pesobudget.app.data.TestData.wallet
 import com.pesobudget.app.data.dao.PeriodTotals
@@ -11,7 +12,6 @@ import com.pesobudget.app.data.entity.AttachmentEntity
 import com.pesobudget.app.data.entity.BudgetEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TagEntity
-import com.pesobudget.app.data.entity.toLedgerEntry
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.PeriodType
@@ -87,7 +87,7 @@ class DatabaseTest {
                 payer = FeePayer.entries.random(random),
             )
         }
-        val entries = db.backupDao().transactions().map { it.toLedgerEntry() }
+        val entries = db.ledgerEntries()
         for (row in db.walletDao().getWithTotals()) {
             assertEquals(
                 WalletBalance.of(row.wallet.id, row.wallet.initialBalance, entries),

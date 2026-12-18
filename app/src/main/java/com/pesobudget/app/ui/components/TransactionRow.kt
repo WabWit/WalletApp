@@ -38,6 +38,7 @@ import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.data.entity.WalletEntity
 import com.pesobudget.app.data.entity.anySplitHidden
 import com.pesobudget.app.data.entity.orderedSplits
+import com.pesobudget.app.data.entity.primaryWallet
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.Money
@@ -114,7 +115,7 @@ fun TransactionRow(
             val destination = item.toWallet
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             if (transfer && destination != null) {
-                val from = walletLabel(item.wallet)
+                val from = walletLabel(item.primaryWallet)
                 val to = walletLabel(destination)
                 // The arrow is read aloud as words.
                 val spoken = "From ${from.text} to ${to.text}"
@@ -130,7 +131,7 @@ fun TransactionRow(
                 )
                 if (transaction.feeAmount > 0) {
                     val payer =
-                        if (transaction.feePayer == FeePayer.SOURCE) item.wallet else destination
+                        if (transaction.feePayer == FeePayer.SOURCE) item.primaryWallet else destination
                     Text(
                         "Fee ${Money.format(transaction.feeAmount)} paid by ${payer.name}",
                         style = MaterialTheme.typography.bodySmall,
@@ -140,7 +141,7 @@ fun TransactionRow(
             } else {
                 val parts = if (splits.size > 1) " · ${splits.size} splits" else ""
                 Text(
-                    walletLabel(item.wallet) + AnnotatedString(parts),
+                    walletLabel(item.primaryWallet) + AnnotatedString(parts),
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
                 )

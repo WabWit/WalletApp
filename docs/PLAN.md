@@ -54,7 +54,7 @@ Indices: unique (`categoryId`, `name`).
 | id | Long | PK |
 | type | TransactionType | EXPENSE, INCOME, TRANSFER |
 | dateTime | Long | epoch millis |
-| walletId | Long | FK → wallets.id **RESTRICT** |
+| walletId | Long? | FK → wallets.id **RESTRICT**; since database version 7 a TRANSFER's source only, NULL for EXPENSE and INCOME (their wallets are on the splits) |
 | toWalletId | Long? | FK → wallets.id **RESTRICT**; TRANSFER only |
 | amount | Long | > 0 |
 | feeAmount | Long | default 0; 0 unless TRANSFER |
@@ -65,8 +65,8 @@ Indices: unique (`categoryId`, `name`).
 Indices: `dateTime`, `walletId`, `toWalletId`, (`type`, `dateTime`).
 
 ### transaction_splits
-`id` PK, `transactionId` FK → transactions.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `amount` (> 0), `note?`, `sortOrder`, `excludedFromStatistics` (Boolean, database version 5; default 0; a split hidden from Statistics totals and charts; it was a column of `transactions` in versions 3 and 4).
-Indices: `transactionId`, `categoryId`.
+`id` PK, `transactionId` FK → transactions.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `walletId` FK → wallets.id **RESTRICT** (database version 7; the wallet this split's amount leaves or enters; balances are summed over splits), `amount` (> 0), `note?`, `sortOrder`, `excludedFromStatistics` (Boolean, database version 5; default 0; a split hidden from Statistics totals and charts; it was a column of `transactions` in versions 3 and 4).
+Indices: `transactionId`, `categoryId`, `walletId`.
 
 ### split_tag_cross_ref
 `splitId` FK → transaction_splits.id **CASCADE**, `tagId` FK → tags.id **CASCADE**.
@@ -94,7 +94,7 @@ Indices: **unique** (`categoryId`).
 Indices: **unique** (`name`), `walletId`, `toWalletId`.
 
 ### preset_splits
-`id` PK, `presetId` FK → transaction_presets.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `amount`, `note?`, `excludedFromStatistics` (default 0), `sortOrder`. Indices: `presetId`, `categoryId`.
+`id` PK, `presetId` FK → transaction_presets.id **CASCADE**, `categoryId` FK → categories.id **RESTRICT**, `walletId` FK → wallets.id **RESTRICT** (database version 7), `amount`, `note?`, `excludedFromStatistics` (default 0), `sortOrder`. Indices: `presetId`, `categoryId`, `walletId`.
 
 ### preset_split_tag_cross_ref
 `presetSplitId` FK → preset_splits.id **CASCADE**, `tagId` FK → tags.id **CASCADE**. PK (`presetSplitId`, `tagId`). Index: `tagId`.
@@ -155,4 +155,5 @@ Rules are described in [the README](../README.md#hide-from-statistics).
 Rules are described in [the README](../README.md#transaction-presets).
 
 - [x] Data layer: three tables in database version 6, `PresetRepository`, delete blocks for wallets and categories a preset uses, backup version 6 (`presets`)
+- [x] Per-split wallets, data layer only: `transaction_splits.walletId` and `preset_splits.walletId` (database version 7, backup version 7), `transactions.walletId` optional, balances, Statistics wallet filter, History wallet filter, CSV and restore of older backups; screens unchanged (the Add screen still has one wallet for every split)
 - [x] Screens: long press on Add opens the preset sheet, Add pre-fills from a preset (chip, archived hints), Save as preset from Add and History, Load preset… in the Add menu, Settings → Presets (list, reorder, editor)

@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * What a preset is made of. It has the shape of a [TransactionDraft] without a date, and its
- * splits are [SplitDraft]s. Fields that do not belong to [type] are ignored and stored empty:
+ * splits are [SplitDraft]s. [walletId] is a transfer's source, and the wallet of every split
+ * that names none of its own. Fields that do not belong to [type] are ignored and stored empty:
  * a transfer keeps no splits, and anything else keeps no destination and no fee.
  */
 data class PresetInput(
@@ -69,7 +70,8 @@ class PresetRepository(
 
     /**
      * Copies a transaction into a new preset: its type, wallets, amount, fee and note, and each
-     * split with its category, amount, note, tags and whether it is hidden from Statistics.
+     * split with its category, wallet, amount, note, tags and whether it is hidden from
+     * Statistics.
      * The date is not copied.
      */
     suspend fun saveTransactionAsPreset(transactionId: Long, name: String): Outcome<Long> =
@@ -86,13 +88,15 @@ class PresetRepository(
                         note = it.split.note,
                         tagIds = it.tags.map { tag -> tag.id }.toSet(),
                         excludedFromStatistics = it.split.excludedFromStatistics,
+                        walletId = it.split.walletId,
                     )
                 }
             write(
                 PresetInput(
                     name = name,
                     type = transaction.type,
-                    walletId = transaction.walletId,
+                    // An expense or income keeps its wallets on its splits.
+                    walletId = transaction.walletId ?: splits.firstOrNull()?.walletId,
                     toWalletId = transaction.toWalletId,
                     amount = transaction.amount,
                     feeAmount = transaction.feeAmount,
@@ -134,15 +138,17 @@ class PresetRepository(
         )
         if (errors.isNotEmpty()) return Outcome.Failure(AppError.Validation(errors))
 
-        val walletId = requireNotNull(input.walletId)
+        val splits = if (transfer) emptyList() else input.splits
+        val splitWalletIds = splits.map { requireNotNull(it.walletId ?: input.walletId) }
+        // The preset's own wallet: a transfer's source, otherwise its first split's wallet.
+        val walletId = if (transfer) requireNotNull(input.walletId) else splitWalletIds.first()
         val toWalletId = if (transfer) requireNotNull(input.toWalletId) else null
-        for (id in listOfNotNull(walletId, toWalletId)) {
+        for (id in (listOfNotNull(walletId, toWalletId) + splitWalletIds).distinct()) {
             if (db.walletDao().getById(id) == null) {
                 return invalid("The selected wallet no longer exists.")
             }
         }
 
-        val splits = if (transfer) emptyList() else input.splits
         val expected =
             if (input.type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         for (split in splits) {
@@ -185,6 +191,7 @@ class PresetRepository(
                 PresetSplitEntity(
                     presetId = id,
                     categoryId = requireNotNull(split.categoryId),
+                    walletId = splitWalletIds[index],
                     amount = requireNotNull(split.amount),
                     note = split.note?.trim()?.ifEmpty { null },
                     excludedFromStatistics = split.excludedFromStatistics,

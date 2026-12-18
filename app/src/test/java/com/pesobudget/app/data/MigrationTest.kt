@@ -95,7 +95,7 @@ class MigrationTest {
             )
             val paid = db.backupDao().transactions().single()
             assertEquals("paid", paid.note)
-            assertEquals(6, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
 
             val summary = repo.wallets.getAll().summary()
@@ -138,15 +138,17 @@ class MigrationTest {
             val repo = TestRepositories(db)
             assertEquals(
                 TransactionEntity(
-                    id = 7, type = TransactionType.EXPENSE, dateTime = 10, walletId = 1,
+                    id = 7, type = TransactionType.EXPENSE, dateTime = 10, walletId = null,
                     amount = 25_000, note = "rice", createdAt = 10, updatedAt = 11,
                 ),
                 db.backupDao().transactions().single(),
             )
             assertEquals(25_000, db.backupDao().splits().single().amount)
+            // The wallet moved down to the split.
+            assertEquals(1L, db.backupDao().splits().single().walletId)
             assertFalse(db.backupDao().splits().single().excludedFromStatistics)
             assertEquals(mapOf("Bank" to 1_975_000L), repo.balancesByName())
-            assertEquals(6, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
             // The bucket this version held is gone with its table.
             assertFalse("savings_buckets" in tableNames(db))
 
@@ -190,7 +192,7 @@ class MigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(6, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
             assertTrue(
                 tableNames(db).containsAll(
@@ -274,7 +276,7 @@ class MigrationTest {
         try {
             val repo = TestRepositories(db)
             val sqlite = db.openHelper.readableDatabase
-            assertEquals(6, sqlite.version)
+            assertEquals(7, sqlite.version)
 
             // Every split has the flag its transaction had; nothing else about it changed.
             assertEquals(
@@ -371,7 +373,7 @@ class MigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(6, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
             assertTrue(
                 tableNames(db).containsAll(
                     setOf("transaction_presets", "preset_splits", "preset_split_tag_cross_ref"),

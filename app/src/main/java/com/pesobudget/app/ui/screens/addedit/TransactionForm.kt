@@ -22,7 +22,16 @@ data class SplitForm(
     val tagIds: List<Long> = emptyList(),
     /** Left out of Statistics. Outside split mode only the first split's flag is used. */
     val hidden: Boolean = false,
-) : Parcelable
+    /**
+     * This split's own wallet. Null means the form's wallet, which is how a transaction in a
+     * single wallet reads. [NO_WALLET] is a wallet that was not available, left to be chosen.
+     */
+    val walletId: Long? = null,
+) : Parcelable {
+    companion object {
+        const val NO_WALLET = 0L
+    }
+}
 
 @Parcelize
 data class AttachmentForm(val id: Long, val localPath: String, val mimeType: String) : Parcelable {
@@ -54,6 +63,13 @@ data class TransactionForm(
     fun setAllHidden(hidden: Boolean): TransactionForm =
         copy(splits = splits.map { it.copy(hidden = hidden) })
 
+    /** Every split uses [id], whatever wallet it had. */
+    fun withWallet(id: Long?): TransactionForm =
+        copy(walletId = id, splits = splits.map { it.copy(walletId = null) })
+
+    /** Some split's wallet is still to be chosen. */
+    val anyWalletToChoose: Boolean get() = splits.any { it.walletId == SplitForm.NO_WALLET }
+
     fun toDraft(): TransactionDraft {
         val total = Money.parse(amount)
         val drafts = when {
@@ -61,10 +77,13 @@ data class TransactionForm(
             splitMode -> splits.map { it.toDraft(Money.parse(it.amount)) }
             else -> listOf(splits.first().toDraft(total))
         }
+        // A split with no wallet to take must not fall back to the form's: it leaves the draft
+        // without one, and saving asks for it.
+        val pending = type != TransactionType.TRANSFER && anyWalletToChoose
         return TransactionDraft(
             type = type,
             dateTime = dateTime,
-            walletId = walletId,
+            walletId = if (pending) null else walletId,
             toWalletId = toWalletId,
             amount = total,
             fee = if (fee.isBlank()) 0 else Money.parse(fee),
@@ -106,7 +125,10 @@ data class TransactionForm(
     )
 
     /** Goes back to a single line, keeping the first split's category, tags and note. */
-    fun disableSplit(): TransactionForm = copy(splitMode = false, splits = splits.take(1))
+    fun disableSplit(): TransactionForm = copy(
+        splitMode = false,
+        splits = splits.take(1).map { it.copy(walletId = null) },
+    )
 
     fun addSplit(): TransactionForm =
         copy(splits = splits + SplitForm(nextKey), nextKey = nextKey + 1)
@@ -123,17 +145,26 @@ data class TransactionForm(
         else it.copy(categoryId = categoryId, tagIds = emptyList())
     }
 
-    private fun SplitForm.toDraft(value: Long?) =
-        SplitDraft(categoryId, value, note, tagIds.toSet(), excludedFromStatistics = hidden)
+    private fun SplitForm.toDraft(value: Long?) = SplitDraft(
+        categoryId, value, note, tagIds.toSet(), excludedFromStatistics = hidden,
+        walletId = when (walletId) {
+            null -> this@TransactionForm.walletId
+            SplitForm.NO_WALLET -> null
+            else -> walletId
+        },
+    )
 
     companion object {
         private const val NO_WALLET = -1L
 
         fun from(details: TransactionWithDetails): TransactionForm {
             val t = details.transaction
+            // A transaction in one wallet leaves its splits to follow the form's wallet.
+            val mixed = details.orderedSplits().map { it.split.walletId }.distinct().size > 1
             val splits = details.orderedSplits().mapIndexed { index, s ->
                 SplitForm(
                     key = index,
+                    walletId = if (mixed) s.split.walletId else null,
                     categoryId = s.split.categoryId,
                     amount = Money.toPlain(s.split.amount),
                     note = s.split.note.orEmpty(),
@@ -145,7 +176,7 @@ data class TransactionForm(
                 type = t.type,
                 dateTime = t.dateTime,
                 amount = Money.toPlain(t.amount),
-                walletId = t.walletId,
+                walletId = t.walletId ?: details.orderedSplits().firstOrNull()?.split?.walletId,
                 toWalletId = t.toWalletId,
                 fee = if (t.feeAmount == 0L) "" else Money.toPlain(t.feeAmount),
                 feePayer = t.feePayer,

@@ -69,12 +69,14 @@ object BackupFormat {
      * Written by this app. Version 3 added `excludedFromStatistics` to each transaction,
      * version 4 the `customTotals` array, and version 5 moved the flag from the transaction to
      * each of its splits, and version 6 the `presets` array: each preset with its `splits`, and
-     * each split with the ids of its `tags`. Restoring an older version gives every split the
-     * flag its transaction had, and no presets.
+     * each split with the ids of its `tags`. Version 7 gave each split, and each preset split, a
+     * `walletId`, and left the `walletId` of an expense or income `null`: only a transfer has
+     * one. Restoring an older version gives every split the flag its transaction had, the wallet
+     * its transaction (or, for a preset split, its preset) had, and no presets before 6.
      * Arrays that a document has and this build does not know, such as the `savingsBuckets` of
      * a version 2 document, are ignored on restore.
      */
-    const val VERSION = 6
+    const val VERSION = 7
 
     /** The oldest version that can still be restored. */
     private const val OLDEST_VERSION = 1
@@ -82,7 +84,11 @@ object BackupFormat {
     private const val CUSTOM_TOTALS_SINCE = 4
     private const val PER_SPLIT_SINCE = 5
     private const val PRESETS_SINCE = 6
+    private const val SPLIT_WALLETS_SINCE = 7
     const val JSON_ENTRY = "backup.json"
+
+    /** What a split's wallet is when an old document names a transaction that is not there. */
+    private const val NO_WALLET = -1L
 
     /** Receipt files sit directly in `receipts/`; nothing else is accepted. */
     val RECEIPT_PATH = Regex("""receipts/[A-Za-z0-9_-][A-Za-z0-9._-]*""")
@@ -119,7 +125,8 @@ object BackupFormat {
         .put("splits", array(data.splits) {
             row(
                 "id" to it.id, "transactionId" to it.transactionId,
-                "categoryId" to it.categoryId, "amount" to it.amount, "note" to it.note,
+                "categoryId" to it.categoryId, "walletId" to it.walletId,
+                "amount" to it.amount, "note" to it.note,
                 "sortOrder" to it.sortOrder,
                 "excludedFromStatistics" to it.excludedFromStatistics,
             )
@@ -161,6 +168,7 @@ object BackupFormat {
                 "splits" to array(it.splits) { s ->
                     row(
                         "id" to s.split.id, "categoryId" to s.split.categoryId,
+                        "walletId" to s.split.walletId,
                         "amount" to s.split.amount, "note" to s.split.note,
                         "excludedFromStatistics" to s.split.excludedFromStatistics,
                         "sortOrder" to s.split.sortOrder,
@@ -183,6 +191,8 @@ object BackupFormat {
                 throw BackupException("This backup was made by a different version of the app.")
             }
             val hiddenTransactions = mutableSetOf<Long>()
+            // Before version 7 the wallet belonged to the transaction; it moves down to its splits.
+            val oldWallets = mutableMapOf<Long, Long>()
             val data = BackupData(
                 wallets = root.rows("wallets") {
                     WalletEntity(
@@ -220,11 +230,21 @@ object BackupFormat {
                     ) {
                         hiddenTransactions += it.long("id")
                     }
+                    // An expense or income has no wallet of its own from version 7 on.
+                    val walletId = if (version >= SPLIT_WALLETS_SINCE) {
+                        if (it.isNull("walletId")) null else it.long("walletId")
+                    } else {
+                        it.long("walletId").also { old ->
+                            if (type != TransactionType.TRANSFER) {
+                                oldWallets[it.long("id")] = old
+                            }
+                        }.takeIf { type == TransactionType.TRANSFER }
+                    }
                     TransactionEntity(
                         id = it.long("id"),
                         type = type,
                         dateTime = it.long("dateTime"),
-                        walletId = it.long("walletId"),
+                        walletId = walletId,
                         toWalletId = if (it.isNull("toWalletId")) null else it.long("toWalletId"),
                         amount = it.long("amount"),
                         feeAmount = it.long("feeAmount"),
@@ -239,6 +259,11 @@ object BackupFormat {
                         id = it.long("id"),
                         transactionId = it.long("transactionId"),
                         categoryId = it.long("categoryId"),
+                        walletId = if (version >= SPLIT_WALLETS_SINCE) {
+                            it.long("walletId")
+                        } else {
+                            oldWallets[it.long("transactionId")] ?: NO_WALLET
+                        },
                         amount = it.long("amount"),
                         note = if (it.isNull("note")) null else it.string("note"),
                         sortOrder = it.int("sortOrder"),
@@ -303,6 +328,7 @@ object BackupFormat {
                 } else {
                     root.rows("presets") { preset ->
                         val presetId = preset.long("id")
+                        val presetWalletId = preset.long("walletId")
                         PresetBackup(
                             preset = PresetEntity(
                                 id = presetId,
@@ -328,6 +354,11 @@ object BackupFormat {
                                         id = it.long("id"),
                                         presetId = presetId,
                                         categoryId = it.long("categoryId"),
+                                        walletId = if (version >= SPLIT_WALLETS_SINCE) {
+                                            it.long("walletId")
+                                        } else {
+                                            presetWalletId
+                                        },
                                         amount = it.long("amount"),
                                         note = if (it.isNull("note")) null else it.string("note"),
                                         excludedFromStatistics = it.boolean("excludedFromStatistics"),
@@ -396,7 +427,11 @@ object BackupFormat {
         check(data.tags.all { it.categoryId in categories }, "a tag without a category")
         check(data.splits.all { it.transactionId in transactions }, "a stray split")
         for (t in data.transactions) {
-            check(t.walletId in wallets, "a transaction without a wallet")
+            // Only a transfer has a wallet of its own; the others have them on their splits.
+            check(
+                if (t.type == TransactionType.TRANSFER) t.walletId in wallets else t.walletId == null,
+                "a transaction without a wallet",
+            )
             check(t.amount in money && t.feeAmount in 0..Money.MAX_CENTAVOS, "an invalid amount")
             val own = splitsByTransaction[t.id].orEmpty()
             if (t.type == TransactionType.TRANSFER) {
@@ -413,7 +448,8 @@ object BackupFormat {
                 check(t.toWalletId == null && t.feeAmount == 0L, "an invalid transaction")
                 check(
                     own.isNotEmpty() && own.all {
-                        it.amount in money && categories[it.categoryId]?.type == expected
+                        it.amount in money && categories[it.categoryId]?.type == expected &&
+                            it.walletId in wallets
                     },
                     "an invalid split",
                 )
@@ -489,7 +525,8 @@ object BackupFormat {
                 )
                 check(
                     p.splits.isNotEmpty() && p.splits.all {
-                        it.split.amount in money && categories[it.split.categoryId]?.type == expected &&
+                        it.split.amount in money && it.split.walletId in wallets &&
+                            categories[it.split.categoryId]?.type == expected &&
                             it.tagIds.toSet().size == it.tagIds.size &&
                             it.tagIds.all { id -> tags[id]?.categoryId == it.split.categoryId }
                     },

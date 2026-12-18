@@ -809,7 +809,7 @@ class HiddenFromStatsTest {
             generateSequence { zip.nextEntry }.first { it.name == BackupFormat.JSON_ENTRY }
             JSONObject(zip.readBytes().toString(Charsets.UTF_8))
         }
-        assertEquals(6, document.getInt("version"))
+        assertEquals(7, document.getInt("version"))
         val splits = document.getJSONArray("splits")
         assertEquals(
             original.splits.map { it.excludedFromStatistics },
@@ -899,7 +899,7 @@ class HiddenFromStatsTest {
         val bank = repo.wallet("Spare", 10_000)
         val data = snapshot()
         val balances = repo.balancesByName()
-        val version2 = JSONObject(BackupFormat.encode(data, 0)).apply {
+        val version2 = JSONObject(BackupFormat.encode(data, 0)).asBeforeSplitWallets().apply {
             put("version", 2)
             put(
                 "savingsBuckets",
@@ -968,7 +968,7 @@ class HiddenFromStatsTest {
      * ([hidden] says which) and none on the splits.
      */
     private fun asVersion4(document: String, hidden: (Long) -> Boolean): String =
-        JSONObject(document).apply {
+        JSONObject(document).asBeforeSplitWallets().apply {
             put("version", 4)
             val splits = getJSONArray("splits")
             for (i in 0 until splits.length()) splits.getJSONObject(i).remove("excludedFromStatistics")

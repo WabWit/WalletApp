@@ -26,8 +26,8 @@ data class CategoryTotal(
 @Dao
 interface StatsDao {
     /**
-     * Income and expenses are the sums of their visible splits. With a wallet filter, a transfer
-     * fee belongs to whichever wallet paid it. A transfer has no splits, so it is never hidden.
+     * Income and expenses are the sums of their visible splits. With a wallet filter, each split
+     * counts for its own wallet, and a transfer fee belongs to whichever wallet paid it. A transfer has no splits, so it is never hidden.
      */
     @Query(
         """
@@ -35,12 +35,12 @@ interface StatsDao {
           COALESCE((SELECT SUM(s.amount) FROM transaction_splits s
             INNER JOIN transactions t ON t.id = s.transactionId
             WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
-              AND (:walletId IS NULL OR t.walletId = :walletId)
+              AND (:walletId IS NULL OR s.walletId = :walletId)
               AND s.excludedFromStatistics = 0), 0) AS income,
           COALESCE((SELECT SUM(s.amount) FROM transaction_splits s
             INNER JOIN transactions t ON t.id = s.transactionId
             WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
-              AND (:walletId IS NULL OR t.walletId = :walletId)
+              AND (:walletId IS NULL OR s.walletId = :walletId)
               AND s.excludedFromStatistics = 0), 0) AS expense,
           COALESCE((SELECT SUM(t.feeAmount) FROM transactions t
             WHERE t.type = 'TRANSFER' AND t.dateTime >= :start AND t.dateTime < :end
@@ -59,7 +59,7 @@ interface StatsDao {
         INNER JOIN transactions t ON t.id = s.transactionId
         INNER JOIN categories c ON c.id = s.categoryId
         WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
-          AND (:walletId IS NULL OR t.walletId = :walletId)
+          AND (:walletId IS NULL OR s.walletId = :walletId)
           AND s.excludedFromStatistics = 0
         GROUP BY c.id
         ORDER BY total DESC, c.name
@@ -74,7 +74,7 @@ interface StatsDao {
         FROM transaction_splits s
         INNER JOIN transactions t ON t.id = s.transactionId
         WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
-          AND (:walletId IS NULL OR t.walletId = :walletId)
+          AND (:walletId IS NULL OR s.walletId = :walletId)
           AND s.excludedFromStatistics = 0
         """,
     )
@@ -87,7 +87,7 @@ interface StatsDao {
         INNER JOIN transactions t ON t.id = s.transactionId
         WHERE s.excludedFromStatistics = 1
           AND t.dateTime >= :start AND t.dateTime < :end
-          AND (:walletId IS NULL OR t.walletId = :walletId)
+          AND (:walletId IS NULL OR s.walletId = :walletId)
         """,
     )
     fun observeHiddenSplitCount(start: Long, end: Long, walletId: Long?): Flow<Int>
@@ -98,9 +98,9 @@ interface StatsDao {
         """
         SELECT * FROM transactions t
         WHERE EXISTS (SELECT 1 FROM transaction_splits s
-            WHERE s.transactionId = t.id AND s.excludedFromStatistics = 1)
+            WHERE s.transactionId = t.id AND s.excludedFromStatistics = 1
+              AND (:walletId IS NULL OR s.walletId = :walletId))
           AND t.dateTime >= :start AND t.dateTime < :end
-          AND (:walletId IS NULL OR t.walletId = :walletId)
         ORDER BY t.dateTime DESC, t.id DESC
         """,
     )

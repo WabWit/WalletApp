@@ -23,6 +23,7 @@ import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
+import com.pesobudget.app.domain.model.walletOf
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.WalletBalance
@@ -176,7 +177,7 @@ class AddEditViewModel(
                 flags.update { it.copy(done = true) }
                 return
             }
-            original.value = existing.transaction.toLedgerEntry()
+            original.value = existing.toLedgerEntry()
             if (form.value == null) start(TransactionForm.from(existing))
         } else if (form.value == null) {
             start((if (presetId > 0) presetForm() else null) ?: newForm())
@@ -300,10 +301,16 @@ class AddEditViewModel(
             return
         }
         viewModelScope.launch {
-            val wallet = wallets.get(draft.walletId ?: return@launch) ?: return@launch
-            val warning = LedgerRules.spendingWarning(
-                draft.type, wallet.wallet.id, wallet.wallet.type, original.value,
-            )
+            // Every wallet the money leaves is checked; the first warning is the one shown.
+            val walletIds = draft.splits.mapNotNull { draft.walletOf(it) }
+                .ifEmpty { listOfNotNull(draft.walletId) }.distinct()
+            if (walletIds.isEmpty()) return@launch
+            val warning = walletIds.firstNotNullOfOrNull { id ->
+                val wallet = wallets.get(id) ?: return@launch
+                LedgerRules.spendingWarning(
+                    draft.type, wallet.wallet.id, wallet.wallet.type, original.value,
+                )
+            }
             if (warning != null) flags.update { it.copy(confirm = warning) } else persist()
         }
     }
