@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.ui.components.DropdownField
@@ -29,6 +30,7 @@ fun CategoryAndTags(
     onCategory: (Long) -> Unit,
     onTags: (List<Long>) -> Unit,
     onCreateCategory: () -> Unit,
+    tag: String = "category",
 ) {
     if (choices.isEmpty()) {
         Text(
@@ -55,7 +57,9 @@ fun CategoryAndTags(
         leadingIcon = {
             IconBadge(IconCatalog.icon(it.category.icon), it.category.color, size = 28.dp)
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag),
     )
     val tags = selected?.tags.orEmpty()
     if (tags.isNotEmpty()) {

@@ -67,6 +67,13 @@ data class TransactionForm(
     fun withWallet(id: Long?): TransactionForm =
         copy(walletId = id, splits = splits.map { it.copy(walletId = null) })
 
+    /** The wallet that [split] uses: its own, or else the form's. Null when still to be chosen. */
+    fun walletOf(split: SplitForm): Long? = when (val own = split.walletId) {
+        null -> walletId
+        SplitForm.NO_WALLET -> null
+        else -> own
+    }
+
     /** Some split's wallet is still to be chosen. */
     val anyWalletToChoose: Boolean get() = splits.any { it.walletId == SplitForm.NO_WALLET }
 
@@ -118,20 +125,45 @@ data class TransactionForm(
         )
     }
 
-    fun enableSplit(): TransactionForm = copy(
-        splitMode = true,
-        splits = listOf(splits.first().copy(amount = amount), SplitForm(nextKey)),
-        nextKey = nextKey + 1,
-    )
+    /** Both splits start in the wallet picked before, which each can then change. */
+    fun enableSplit(): TransactionForm {
+        val first = splits.first()
+        val wallet = first.walletId ?: walletId
+        return copy(
+            splitMode = true,
+            splits = listOf(
+                first.copy(amount = amount, walletId = wallet),
+                SplitForm(nextKey, walletId = wallet),
+            ),
+            nextKey = nextKey + 1,
+        )
+    }
 
-    /** Goes back to a single line, keeping the first split's category, tags and note. */
-    fun disableSplit(): TransactionForm = copy(
-        splitMode = false,
-        splits = splits.take(1).map { it.copy(walletId = null) },
-    )
+    /**
+     * Goes back to a single line, keeping the first split's category, tags, note and wallet.
+     * The wallet goes back to the one picker at the top.
+     */
+    fun disableSplit(): TransactionForm {
+        val wallet = splits.first().walletId ?: walletId
+        return copy(
+            splitMode = false,
+            walletId = wallet.takeIf { it != SplitForm.NO_WALLET },
+            splits = splits.take(1).map { it.copy(walletId = null) },
+        )
+    }
 
-    fun addSplit(): TransactionForm =
-        copy(splits = splits + SplitForm(nextKey), nextKey = nextKey + 1)
+    /** A new split starts in the wallet of the one before it. */
+    fun addSplit(): TransactionForm {
+        val previous = splits.last()
+        return copy(
+            splits = splits + SplitForm(nextKey, walletId = previous.walletId ?: walletId),
+            nextKey = nextKey + 1,
+        )
+    }
+
+    /** Every wallet that splits use, in order and once each; null while one is still to be chosen. */
+    fun splitWalletIds(): List<Long> =
+        splits.mapNotNull { walletOf(it) }.distinct()
 
     fun removeSplit(key: Int): TransactionForm =
         if (splits.size <= 1) this else copy(splits = splits.filterNot { it.key == key })
@@ -147,11 +179,7 @@ data class TransactionForm(
 
     private fun SplitForm.toDraft(value: Long?) = SplitDraft(
         categoryId, value, note, tagIds.toSet(), excludedFromStatistics = hidden,
-        walletId = when (walletId) {
-            null -> this@TransactionForm.walletId
-            SplitForm.NO_WALLET -> null
-            else -> walletId
-        },
+        walletId = this@TransactionForm.walletOf(this),
     )
 
     companion object {

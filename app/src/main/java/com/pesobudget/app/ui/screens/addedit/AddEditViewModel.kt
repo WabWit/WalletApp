@@ -81,7 +81,21 @@ data class AddEditUiState(
         ?.takeIf { form.splitMode && form.type != TransactionType.TRANSFER }
         ?.let { TransactionValidation.splitDifference(it, draft.splits) }
 
-    val canSave: Boolean = !flags.saving && (splitDifference == null || splitDifference == 0L)
+    /**
+     * The archived wallets that splits use. With several splits an archived wallet has to be
+     * replaced before saving; a single split in one is left to the usual rule at save time.
+     */
+    val archivedSplitWallets: Set<Long> =
+        if (form.splitMode && form.type != TransactionType.TRANSFER) {
+            form.splits.mapNotNull { form.walletOf(it) }
+                .filter { id -> wallets.find { it.wallet.id == id }?.wallet?.isArchived == true }
+                .toSet()
+        } else {
+            emptySet()
+        }
+
+    val canSave: Boolean = !flags.saving && (splitDifference == null || splitDifference == 0L) &&
+        archivedSplitWallets.isEmpty()
 
     /**
      * Archived wallets are offered only if this transaction already uses them, and debt
@@ -94,13 +108,25 @@ data class AddEditUiState(
 
     /** [current] switched to [type], dropping a wallet that the new type cannot use. */
     fun changeType(current: TransactionForm, type: TransactionType): TransactionForm {
-        val changed = current.withType(type)
-        val wallet = wallets.find { it.wallet.id == changed.walletId } ?: return changed
-        return if (type == TransactionType.INCOME && !mayReceiveIncome(wallet)) {
-            changed.copy(walletId = null)
-        } else {
-            changed
+        var changed = current.withType(type)
+        // A transfer has one source, which is the first split's wallet if there were several.
+        if (type == TransactionType.TRANSFER && current.type != TransactionType.TRANSFER &&
+            current.splitMode
+        ) {
+            changed = changed.copy(walletId = current.walletOf(current.splits.first()))
         }
+        if (type == TransactionType.INCOME) {
+            fun blocked(id: Long?) =
+                wallets.find { it.wallet.id == id }?.let { !mayReceiveIncome(it) } == true
+            changed = changed.copy(
+                walletId = changed.walletId.takeUnless { blocked(it) },
+                splits = changed.splits.map { split ->
+                    val own = split.walletId
+                    if (own != null && blocked(own)) split.copy(walletId = SplitForm.NO_WALLET) else split
+                },
+            )
+        }
+        return changed
     }
 
     private fun mayReceiveIncome(item: WalletWithBalance) =
