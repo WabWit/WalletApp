@@ -307,28 +307,41 @@ object ManualContent {
         section("Statistics") {
             p(
                 "Statistics summarises income, spending and trends for a period. Hidden splits " +
-                    "are left out.",
+                    "are left out of everything on this screen except the balances.",
             )
+            bullet(
+                "Date range: Today, This week, This month, Last month, Last 3 months, This " +
+                    "year or a Custom range. The Wallet filter counts only the splits in the " +
+                    "wallet you pick: choosing Bank shows the splits whose wallet is Bank, not " +
+                    "every transaction that touched it.",
+            )
+            bullet("The N hidden chip lists what is left out and lets you bring it back.")
+            sub("Overview")
             bullet("Summary: income, expense and net, with transfer fees shown separately.")
+            bullet(
+                "Averages and extremes, for income and for expenses: Avg per day (the total " +
+                    "divided by the days in the range, counting the first and the last), " +
+                    "Largest (the biggest single split) and the number of transactions. A " +
+                    "transaction that is split counts once for each split shown, so an income " +
+                    "in two splits is two.",
+            )
+            sub("Income")
+            bullet("Income by category: a donut chart in greens and blues of where income came from.")
+            bullet(
+                "Income trend: income over time, by day for a period of up to 62 days and by " +
+                    "month for a longer one.",
+            )
+            sub("Expense")
             bullet("Expenses by category: a donut chart of where the money went.")
             bullet(
                 "Daily spending, or Monthly spending for long periods: how spending moved " +
                     "over time.",
             )
+            sub("Wallet comparison")
             bullet(
                 "Current wallet balances: a comparison of today's balances. The period does " +
                     "not change it.",
             )
-            bullet(
-                "Date range: Today, This week, This month, Last month, Last 3 months, This " +
-                    "year or a Custom range.",
-            )
-            bullet(
-                "Wallet filter: counts only the splits in the wallet you pick. Choosing Bank " +
-                    "shows the splits whose wallet is Bank, not every transaction that touched " +
-                    "it.",
-            )
-            bullet("The N hidden chip lists what is left out and lets you bring it back.")
         },
         section("History") {
             p("History lists your transactions, newest first, with a total for each day.")

@@ -67,6 +67,36 @@ interface StatsDao {
     )
     fun observeExpenseByCategory(start: Long, end: Long, walletId: Long?): Flow<List<CategoryTotal>>
 
+    /** Income per category, over the visible income splits only; see [observeExpenseByCategory]. */
+    @Query(
+        """
+        SELECT c.id AS categoryId, c.name AS name, c.color AS color, c.icon AS icon,
+          SUM(s.amount) AS total
+        FROM transaction_splits s
+        INNER JOIN transactions t ON t.id = s.transactionId
+        INNER JOIN categories c ON c.id = s.categoryId
+        WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
+          AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND s.excludedFromStatistics = 0
+        GROUP BY c.id
+        ORDER BY total DESC, c.name
+        """,
+    )
+    fun observeIncomeByCategory(start: Long, end: Long, walletId: Long?): Flow<List<CategoryTotal>>
+
+    /** One row per visible income split, for the income trend and the summary figures. */
+    @Query(
+        """
+        SELECT t.dateTime AS dateTime, t.type AS type, s.amount AS amount
+        FROM transaction_splits s
+        INNER JOIN transactions t ON t.id = s.transactionId
+        WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
+          AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND s.excludedFromStatistics = 0
+        """,
+    )
+    fun observeIncomes(start: Long, end: Long, walletId: Long?): Flow<List<AmountRow>>
+
     /** One row per visible expense split, for the trend chart. */
     @Query(
         """

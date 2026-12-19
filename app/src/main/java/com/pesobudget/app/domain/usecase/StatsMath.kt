@@ -19,6 +19,17 @@ data class Trend(val granularity: TrendGranularity, val points: List<TrendPoint>
     val isEmpty: Boolean get() = points.all { it.total == 0L }
 }
 
+/**
+ * The figures that sit beside an income or expense total. [perDay] is the total over the days of
+ * the range, [largest] the biggest single split and [count] the number of splits. All of them
+ * are over the splits that Statistics shows, so hidden splits are not in any of them.
+ */
+data class SplitSummary(val total: Long, val perDay: Long, val largest: Long, val count: Int) {
+    companion object {
+        val EMPTY = SplitSummary(0, 0, 0, 0)
+    }
+}
+
 object StatsMath {
     /** Ranges up to this many days are charted daily, longer ones monthly. */
     const val MAX_DAILY_DAYS = 62L
@@ -41,8 +52,43 @@ object StatsMath {
         return totals
     }
 
+    /** Days in [range], counting both its first and its last day. */
+    fun daysIn(range: DateRange): Long = ChronoUnit.DAYS.between(range.start, range.endExclusive)
+
+    /** Totals, the average per day, the largest split and the count of [amounts]. */
+    fun summarize(amounts: Iterable<Long>, range: DateRange): SplitSummary {
+        var total = 0L
+        var largest = 0L
+        var count = 0
+        for (amount in amounts) {
+            total += amount
+            if (amount > largest) largest = amount
+            count++
+        }
+        val days = daysIn(range)
+        // Rounded to the nearest centavo; an empty range, or nothing in it, averages zero.
+        val perDay = if (days <= 0 || total == 0L) {
+            0L
+        } else {
+            total / days + if (total % days * 2 >= days) 1 else 0
+        }
+        return SplitSummary(total, perDay, largest, count)
+    }
+
     /** Expense totals with a point for every day or month in [range], including empty ones. */
-    fun spendingTrend(amounts: Iterable<TimedAmount>, range: DateRange, zone: ZoneId): Trend {
+    fun spendingTrend(amounts: Iterable<TimedAmount>, range: DateRange, zone: ZoneId): Trend =
+        trend(amounts, TransactionType.EXPENSE, range, zone)
+
+    /** Income totals, bucketed exactly as [spendingTrend] buckets expenses. */
+    fun incomeTrend(amounts: Iterable<TimedAmount>, range: DateRange, zone: ZoneId): Trend =
+        trend(amounts, TransactionType.INCOME, range, zone)
+
+    private fun trend(
+        amounts: Iterable<TimedAmount>,
+        type: TransactionType,
+        range: DateRange,
+        zone: ZoneId,
+    ): Trend {
         val days = ChronoUnit.DAYS.between(range.start, range.endExclusive)
         val granularity = if (days <= MAX_DAILY_DAYS) TrendGranularity.DAY else TrendGranularity.MONTH
 
@@ -56,7 +102,7 @@ object StatsMath {
             cursor = if (granularity == TrendGranularity.DAY) cursor.plusDays(1) else cursor.plusMonths(1)
         }
         for (a in amounts) {
-            if (a.type != TransactionType.EXPENSE) continue
+            if (a.type != type) continue
             val date = localDate(a.dateTime, zone)
             if (date !in range) continue
             val key = bucket(date)
