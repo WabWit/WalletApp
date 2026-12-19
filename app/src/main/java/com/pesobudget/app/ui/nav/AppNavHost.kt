@@ -18,6 +18,7 @@ import com.pesobudget.app.ui.screens.onboarding.OnboardingScreen
 import com.pesobudget.app.ui.screens.presets.PresetEditScreen
 import com.pesobudget.app.ui.screens.presets.PresetsScreen
 import com.pesobudget.app.ui.screens.settings.AboutScreen
+import com.pesobudget.app.ui.screens.settings.manual.ManualScreen
 import com.pesobudget.app.ui.screens.settings.AppearanceScreen
 import com.pesobudget.app.ui.screens.settings.SettingsScreen
 import com.pesobudget.app.ui.screens.settings.budgets.BudgetEditScreen
@@ -159,6 +160,9 @@ fun AppNavHost(navController: NavHostController, modifier: Modifier = Modifier) 
         }
         composable(Routes.DATA) {
             DataScreen(onBack = { navController.goBack() })
+        }
+        composable(Routes.MANUAL) {
+            ManualScreen(onBack = { navController.goBack() })
         }
         composable(Routes.ABOUT) {
             AboutScreen(onBack = { navController.goBack() })
