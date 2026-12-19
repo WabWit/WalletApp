@@ -39,6 +39,7 @@ import com.pesobudget.app.data.entity.WalletEntity
 import com.pesobudget.app.data.entity.anySplitHidden
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.entity.primaryWallet
+import com.pesobudget.app.data.entity.splitWallets
 import com.pesobudget.app.domain.model.FeePayer
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.Money
@@ -141,7 +142,7 @@ fun TransactionRow(
             } else {
                 val parts = if (splits.size > 1) " · ${splits.size} splits" else ""
                 Text(
-                    walletLabel(item.primaryWallet) + AnnotatedString(parts),
+                    splitWalletsLabel(item) + AnnotatedString(parts),
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
                 )
@@ -189,6 +190,24 @@ private fun HiddenMark(onClick: (() -> Unit)?) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/**
+ * The wallets of a transaction's splits, in order and once each: "Bank", "Bank + Savings", or
+ * "Bank +2" for three or more.
+ */
+private fun splitWalletsLabel(item: TransactionWithDetails): AnnotatedString {
+    val wallets = item.splitWallets
+    if (wallets.size < 2) return walletLabel(item.primaryWallet)
+    return buildAnnotatedString {
+        append(walletLabel(wallets[0]))
+        if (wallets.size == 2) {
+            append(" + ")
+            append(walletLabel(wallets[1]))
+        } else {
+            append(" +${wallets.size - 1}")
+        }
     }
 }
 

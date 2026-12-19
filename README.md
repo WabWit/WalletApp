@@ -308,7 +308,7 @@ rather than in a dialog window.
 
 **Settings → Presets** lists them with a drag handle (or *Move up* and *Move down* in the row's
 menu) for the order, and *Edit* and *Delete* (after a confirmation) in the row menu. The editor
-has the same fields as the Add screen, split editor and per-split hide switch included, without
+has the same fields as the Add screen, split editor, per-split wallet and per-split hide switch included, without
 the date and receipts, and a name at the top. It keeps an archived wallet or category so that the
 preset can be corrected.
 

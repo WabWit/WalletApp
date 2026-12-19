@@ -300,6 +300,12 @@ internal fun SaveBar(ui: AddEditUiState, onSave: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         ui.flags.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (ui.archivedSplitWallets.isNotEmpty()) {
+            Text(
+                "A split uses an archived wallet. Choose another wallet, or unarchive it first.",
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Button(
             onClick = onSave,
             enabled = ui.canSave,
@@ -355,23 +361,37 @@ internal fun TransactionFields(
         modifier = Modifier.testTag("amount"),
     )
 
-    WalletPicker(
-        label = if (transfer) "From wallet" else "Wallet",
-        ui = ui,
-        selected = form.walletId,
-        exclude = null,
-        error = errorIf(ValidationError.WalletMissing, "Choose a wallet"),
-        onSelect = { id -> onEdit { it.withWallet(id) } },
-    )
-    if (form.walletId == null || form.anyWalletToChoose) PresetHints(ui, HintField.WALLET)
-    val source = ui.wallets.find { it.wallet.id == form.walletId }?.wallet
-    if (form.type == TransactionType.EXPENSE) {
-        val note = when (source?.type) {
-            WalletType.SAVINGS -> "This is a savings wallet."
-            WalletType.DEBT -> "This is a debt wallet: spending adds to what you owe."
-            else -> null
+    if (form.splitMode && !transfer) {
+        // Each split has its own wallet below, so there is nothing to pick up here.
+        val ids = form.splitWalletIds()
+        val summary = when (ids.size) {
+            0 -> "Choose on each split"
+            1 -> ui.wallets.find { it.wallet.id == ids.first() }?.wallet?.name ?: "Choose on each split"
+            else -> "Multiple wallets"
         }
-        note?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+        OutlinedTextField(
+            value = summary,
+            onValueChange = {},
+            enabled = false,
+            readOnly = true,
+            label = { Text("Wallet") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("wallet_summary"),
+        )
+    } else {
+        WalletPicker(
+            label = if (transfer) "From wallet" else "Wallet",
+            ui = ui,
+            selected = form.walletId,
+            exclude = null,
+            error = errorIf(ValidationError.WalletMissing, "Choose a wallet"),
+            onSelect = { id -> onEdit { it.withWallet(id) } },
+        )
+        if (form.walletId == null || form.anyWalletToChoose) PresetHints(ui, HintField.WALLET)
+    }
+    if (form.type == TransactionType.EXPENSE && !form.splitMode) {
+        walletNote(ui, form.walletId)
     }
     if (form.type == TransactionType.INCOME && ui.walletChoices(form.walletId).isEmpty()) {
         Text("Income can’t go into a debt wallet. Add another kind of wallet to record it.")
@@ -474,6 +494,17 @@ private fun HideFromStatistics(
     }
 }
 
+/** Says that spending from a savings or debt wallet is not everyday spending. */
+@Composable
+private fun walletNote(ui: AddEditUiState, walletId: Long?) {
+    val note = when (ui.wallets.find { it.wallet.id == walletId }?.wallet?.type) {
+        WalletType.SAVINGS -> "This is a savings wallet."
+        WalletType.DEBT -> "This is a debt wallet: spending adds to what you owe."
+        else -> null
+    }
+    note?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+}
+
 @Composable
 private fun WalletPicker(
     label: String,
@@ -482,6 +513,9 @@ private fun WalletPicker(
     exclude: Long?,
     error: String?,
     onSelect: (Long) -> Unit,
+    /** Archived wallets can be kept if already chosen, but are not offered. */
+    offerArchived: Boolean = true,
+    tag: String = label,
 ) {
     val choices = ui.walletChoices(selected)
     val styled = choices.associate { item ->
@@ -493,7 +527,9 @@ private fun WalletPicker(
     DropdownField(
         label = label,
         selected = choices.find { it.wallet.id == selected },
-        options = choices.filter { it.wallet.id != exclude },
+        options = choices.filter {
+            it.wallet.id != exclude && (offerArchived || !it.wallet.isArchived)
+        },
         optionText = { styled.getValue(it.wallet.id).text },
         optionStyled = { styled.getValue(it.wallet.id) },
         onSelect = { onSelect(it.wallet.id) },
@@ -503,7 +539,7 @@ private fun WalletPicker(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(label),
+            .testTag(tag),
     )
 }
 
@@ -605,6 +641,7 @@ private fun SplitFields(
                     onEdit { f -> f.updateSplit(split.key) { it.copy(tagIds = tags) } }
                 },
                 onCreateCategory = { onCreateCategory(categoryType) },
+                tag = "split_category_$index",
             )
             if (split.categoryId == null) PresetHints(ui, HintField.CATEGORY, split.key)
         }
@@ -645,6 +682,33 @@ private fun SplitFields(
                             .takeIf { ValidationError.SplitAmountNotPositive(index) in errors },
                         modifier = Modifier.testTag("split_amount_$index"),
                     )
+                    val splitWallet = form.walletOf(split)
+                    val archived = splitWallet != null && splitWallet in ui.archivedSplitWallets
+                    WalletPicker(
+                        label = "Split wallet",
+                        ui = ui,
+                        selected = splitWallet,
+                        exclude = null,
+                        error = if (archived) {
+                            "This wallet is archived. Choose another."
+                        } else {
+                            "Choose a wallet".takeIf {
+                                splitWallet == null && ValidationError.WalletMissing in errors
+                            }
+                        },
+                        onSelect = { id ->
+                            onEdit { f -> f.updateSplit(split.key) { it.copy(walletId = id) } }
+                        },
+                        offerArchived = false,
+                        tag = "split_wallet_$index",
+                    )
+                    // A preset's note about a wallet it left empty is said once, on the first such split.
+                    if (splitWallet == null &&
+                        form.splits.indexOfFirst { form.walletOf(it) == null } == index
+                    ) {
+                        PresetHints(ui, HintField.WALLET)
+                    }
+                    if (form.type == TransactionType.EXPENSE) walletNote(ui, splitWallet)
                     content()
                     OutlinedTextField(
                         value = split.note,
@@ -722,7 +786,7 @@ private fun SplitFields(
     if (confirmMerge) {
         ConfirmDialog(
             title = "Stop splitting?",
-            message = "Only the first split's category, tags and note are kept.",
+            message = "Only the first split's category, tags, note and wallet are kept.",
             confirmLabel = "Stop splitting",
             onConfirm = {
                 confirmMerge = false
