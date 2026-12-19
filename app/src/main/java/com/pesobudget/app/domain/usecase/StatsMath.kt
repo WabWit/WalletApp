@@ -2,7 +2,9 @@ package com.pesobudget.app.domain.usecase
 
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.DateRange
+import java.math.BigDecimal
 import java.math.BigInteger
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,6 +32,30 @@ data class SplitSummary(val total: Long, val perDay: Long, val largest: Long, va
     }
 }
 
+/** How one figure compares with the same figure in the window just before the range. */
+sealed interface PeriodChange {
+    /** The previous window has none of this type, so there is nothing to compare with. */
+    data object NoPriorData : PeriodChange
+
+    data object Unchanged : PeriodChange
+
+    /** [percent] is whole percent, rounded half up; 0 means a change smaller than 1%. */
+    data class Up(val percent: Long) : PeriodChange
+
+    data class Down(val percent: Long) : PeriodChange
+
+    /** The text shown beside the figure. */
+    val label: String
+        get() = when (this) {
+            NoPriorData -> "No prior data"
+            Unchanged -> "no change"
+            is Up -> "\u2191 ${percentText(percent)} vs prev"
+            is Down -> "\u2193 ${percentText(percent)} vs prev"
+        }
+
+    private fun percentText(percent: Long) = if (percent == 0L) "<1%" else "$percent%"
+}
+
 object StatsMath {
     /** Ranges up to this many days are charted daily, longer ones monthly. */
     const val MAX_DAILY_DAYS = 62L
@@ -54,6 +80,50 @@ object StatsMath {
 
     /** Days in [range], counting both its first and its last day. */
     fun daysIn(range: DateRange): Long = ChronoUnit.DAYS.between(range.start, range.endExclusive)
+
+    /**
+     * The window of the same length that ends the day before [range] starts. Calendar months
+     * differ in length, so "this month" is compared with the same number of days before it.
+     */
+    fun previousRange(range: DateRange): DateRange =
+        DateRange(range.start.minusDays(daysIn(range)), range.start)
+
+    /** Income minus expense in every bucket; both trends must come from the same range. */
+    fun netTrend(income: Trend, expense: Trend): Trend {
+        require(income.granularity == expense.granularity && income.points.size == expense.points.size) {
+            "Trends must cover the same buckets"
+        }
+        return Trend(
+            income.granularity,
+            income.points.zip(expense.points) { i, e ->
+                require(i.start == e.start) { "Trends must cover the same buckets" }
+                TrendPoint(i.start, i.total - e.total)
+            },
+        )
+    }
+
+    /**
+     * (income - expense) / income as a whole percent, rounded half up, or null when there was
+     * no income to take a share of. It is negative when more was spent than earned.
+     */
+    fun savingsRate(income: Long, expense: Long): Int? {
+        if (income <= 0L) return null
+        return BigDecimal.valueOf(income - expense)
+            .multiply(BigDecimal.valueOf(100))
+            .divide(BigDecimal.valueOf(income), 0, RoundingMode.HALF_UP)
+            .toInt()
+    }
+
+    /** [current] against [previous]; a previous window with none of the type has no baseline. */
+    fun change(current: Long, previous: Long): PeriodChange {
+        if (previous <= 0L) return PeriodChange.NoPriorData
+        if (current == previous) return PeriodChange.Unchanged
+        val percent = BigDecimal.valueOf(current - previous).abs()
+            .multiply(BigDecimal.valueOf(100))
+            .divide(BigDecimal.valueOf(previous), 0, RoundingMode.HALF_UP)
+            .toLong()
+        return if (current > previous) PeriodChange.Up(percent) else PeriodChange.Down(percent)
+    }
 
     /** Totals, the average per day, the largest split and the count of [amounts]. */
     fun summarize(amounts: Iterable<Long>, range: DateRange): SplitSummary {
