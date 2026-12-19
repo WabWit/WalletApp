@@ -26,12 +26,20 @@ data class Statistics(
     /** Average per day, largest split and split count of the income and of the expenses. */
     val incomeSummary: SplitSummary = SplitSummary.EMPTY,
     val expenseSummary: SplitSummary = SplitSummary.EMPTY,
+    /**
+     * Totals of the window just before the range, with the same wallet filter and the same
+     * hidden splits left out.
+     */
+    val previousTotals: PeriodTotals = PeriodTotals(0, 0, 0),
     /** Splits of expenses and income in the period that are hidden from the figures above. */
     val hiddenSplitCount: Int = 0,
 ) {
     /** The period has income or expenses, and every split of every one of them is hidden. */
     val everythingHidden: Boolean
         get() = hiddenSplitCount > 0 && totals.income == 0L && totals.expense == 0L
+
+    /** Income minus expense in every bucket of the trend charts. */
+    val netTrend: Trend get() = StatsMath.netTrend(incomeTrend, trend)
 }
 
 class StatsRepository(private val db: AppDatabase) {
@@ -53,13 +61,16 @@ class StatsRepository(private val db: AppDatabase) {
                 hiddenSplitCount = hidden,
             )
         }
+        val previous = StatsMath.previousRange(range)
         return combine(
             spending,
             dao.observeIncomeByCategory(start, end, walletId),
             dao.observeIncomes(start, end, walletId),
-        ) { stats, incomeCategories, incomes ->
+            dao.observeTotals(previous.startMillis(zone), previous.endMillisExclusive(zone), walletId),
+        ) { stats, incomeCategories, incomes, previousTotals ->
             val amounts = incomes.map { TimedAmount(it.dateTime, it.type, it.amount) }
             stats.copy(
+                previousTotals = previousTotals,
                 incomeCategories = incomeCategories,
                 incomeTrend = StatsMath.incomeTrend(amounts, range, zone),
                 incomeSummary = StatsMath.summarize(incomes.map { it.amount }, range),

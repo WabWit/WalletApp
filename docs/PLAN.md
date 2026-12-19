@@ -159,6 +159,7 @@ Rules are described in [the README](../README.md#transaction-presets).
 - [x] Per-split wallets, UI: with splits on, the Add/Edit screen shows "Multiple wallets" (or the one wallet) in place of the wallet picker and a wallet picker on each split card (new splits copy the previous split's wallet; archived wallets are not offered, and a split in one blocks saving); History rows show "Bank + Savings" or "Bank +2"; the Statistics wallet filter counts only the splits in the wallet. Transfers keep one source and one destination and no split toggle
 - [x] Screens: long press on Add opens the preset sheet, Add pre-fills from a preset (chip, archived hints), Save as preset from Add and History, Load preset… in the Add menu, Settings → Presets (list, reorder, editor)
 - [x] Statistics: income by category donut, income trend, and for both income and expense the average per day, largest split and split count. All of them add up visible splits only (`excludedFromStatistics = 0`) in the chosen range and wallet. Read-only: no schema, backup, CSV or balance change
+- [x] Statistics analytics: net cash flow diverging bars ("Cash flow"), savings rate and previous-period comparison ("Overview"), and budget health counts ("Budgets", each budget in its own current period). Read-only: no schema, backup, CSV or balance change. The budget chips are not tappable: Statistics has no scroll target on the Dashboard
 
 ## Instruction manual
 

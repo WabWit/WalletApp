@@ -70,7 +70,7 @@ private data class WalletChoice(val id: Long?, val name: String)
 @Composable
 fun StatisticsScreen(onEdit: (Long) -> Unit) {
     val viewModel = appViewModel { c, handle ->
-        StatisticsViewModel(handle, c.stats, c.wallets, c.transactions, c.time)
+        StatisticsViewModel(handle, c.stats, c.wallets, c.transactions, c.time, c.budgets)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -105,12 +105,20 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                 } else {
                     Summary(data)
                     SummaryMetrics(data)
+                    SavingsRateCard(data)
+                    PreviousPeriodCard(data, formats)
+                    StatsSection("Cash flow", "section_cashflow")
+                    NetCashFlowCard(data, formats)
                     StatsSection("Income", "section_income")
                     IncomeCategories(data)
                     IncomeTrend(data, formats)
                     StatsSection("Expense", "section_expense")
                     Categories(data)
                     SpendingTrend(data, formats)
+                }
+                data.budgetHealth?.let {
+                    StatsSection("Budgets", "section_budgets")
+                    BudgetHealthCard(it)
                 }
                 StatsSection("Wallet comparison", "section_wallets")
                 Balances(data)
@@ -262,7 +270,7 @@ private fun Summary(data: StatisticsUiState, periodTotals: Boolean = true) {
 
 /** A heading that groups the cards below it; shown whether or not they have anything to chart. */
 @Composable
-private fun StatsSection(title: String, tag: String) {
+internal fun StatsSection(title: String, tag: String) {
     Text(
         title,
         style = MaterialTheme.typography.titleLarge,
@@ -444,7 +452,7 @@ private fun shorten(name: String): String =
     if (name.length <= 10) name else name.take(9).trimEnd() + "…"
 
 @Composable
-private fun ChartCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun ChartCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(
             Modifier.padding(16.dp),
@@ -461,7 +469,7 @@ private fun ChartCard(title: String, content: @Composable ColumnScope.() -> Unit
 }
 
 @Composable
-private fun ChartEmpty(message: String) {
+internal fun ChartEmpty(message: String) {
     Text(
         message,
         style = MaterialTheme.typography.bodyMedium,
