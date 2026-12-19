@@ -237,10 +237,12 @@ Hiding changes what Statistics adds up and nothing else:
 
 ## Statistics
 
-The Statistics tab reads transactions and changes nothing. It has four sections: *Overview*
-(totals, and chips for income and for expenses), *Income* (income by category and the income
-trend), *Expense* (expenses by category and the spending trend) and *Wallet comparison* (current
-balances). The date range and the wallet filter apply to all of them except the balances.
+The Statistics tab reads transactions and changes nothing. It has six sections: *Overview*
+(totals, chips for income and for expenses, the savings rate and the comparison with the previous
+period), *Cash flow* (net cash flow), *Income* (income by category and the income trend),
+*Expense* (expenses by category and the spending trend), *Budgets* (budget health, only with an
+active budget) and *Wallet comparison* (current balances). The date range and the wallet filter
+apply to all of them except the budgets and the balances.
 
 - Every income and expense figure adds up **splits** and skips the ones hidden from statistics
   (`excludedFromStatistics = 0`). A wallet filter keeps the splits whose own wallet is chosen.
@@ -251,6 +253,20 @@ balances). The date range and the wallet filter apply to all of them except the 
 - Both trends are bucketed the same way: by day for ranges of up to 62 days, by month beyond.
 - The income donut is drawn in greens and blues taken from the theme (`StatsPalette`), not in
   the categories' own colours.
+- **Net cash flow** is income minus expense in each trend bucket (the same buckets as the trends),
+  drawn as bars above and below a zero line; the card's subtitle is the net of the whole range.
+  With every bucket at zero it says "Nothing to show for this range".
+- **Savings rate** is `(income - expense) / income`, rounded half up to a whole percent. With no
+  income it is "—", never a division by zero. A negative rate is allowed and shown in red.
+- **Previous period** is the window of as many days as the range, ending the day before it
+  starts (so "This month" is compared with the same number of days before it, not with the
+  calendar month). It is read with the same hidden-split and wallet filters. A previous window
+  with none of that type shows "No prior data"; a current window of zero against a non-zero
+  previous one shows "↓ 100%"; a change under 1% shows "<1%".
+- **Budget health** counts active budgets by `BudgetProgress.level`: under 80% on track, 80% up to
+  100% warning, 100% or more over. Each budget is read in its own current period, not the chosen
+  range, and, as everywhere in budgets, hidden expenses still count. The chips only show the
+  counts: they are not links to the Dashboard.
 
 ## Dashboard
 

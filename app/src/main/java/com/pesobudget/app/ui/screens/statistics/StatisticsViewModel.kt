@@ -5,6 +5,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.repository.BudgetRepository
+import com.pesobudget.app.data.repository.BudgetStatus
 import com.pesobudget.app.data.repository.Statistics
 import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.data.repository.TimeSource
@@ -17,6 +19,7 @@ import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
+import com.pesobudget.app.domain.usecase.BudgetHealth
 import com.pesobudget.app.ui.components.Loader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,7 +55,17 @@ data class StatisticsUiState(
     val wallets: List<WalletWithBalance>,
     /** The transactions with a split hidden from [statistics] in this range and wallet, newest first. */
     val hidden: List<TransactionWithDetails> = emptyList(),
+    /**
+     * Every budget with its progress in its own current period, which is not [range]. Budgets
+     * count every expense, hidden or not, as everywhere else.
+     */
+    val budgets: List<BudgetStatus> = emptyList(),
 ) {
+    /** The active budgets by state; null when there are none, and then nothing is shown. */
+    val budgetHealth: BudgetHealth? = budgets.filter { it.budget.isActive }
+        .takeIf { it.isNotEmpty() }
+        ?.let { BudgetHealth.of(it.map { status -> status.progress }) }
+
     val selectedWallet: WalletWithBalance? = wallets.find { it.wallet.id == filter.walletId }
 
     /** Archived wallets are hidden, unless one was archived while it was the filter. */
@@ -75,6 +88,7 @@ class StatisticsViewModel(
     private val wallets: WalletRepository,
     private val transactions: TransactionRepository,
     private val time: TimeSource,
+    private val budgets: BudgetRepository,
 ) : ViewModel() {
     private val filter = handle.getStateFlow(FILTER, StatsFilter())
 
@@ -87,8 +101,9 @@ class StatisticsViewModel(
                     stats.observe(range, today.zone, current.walletId),
                     wallets.observeAll(),
                     stats.hidden(range, today.zone, current.walletId),
-                ) { statistics, walletList, hidden ->
-                    StatisticsUiState(current, range, statistics, walletList, hidden)
+                    budgets.observeStatuses(),
+                ) { statistics, walletList, hidden, budgetList ->
+                    StatisticsUiState(current, range, statistics, walletList, hidden, budgetList)
                 }
             }
     }

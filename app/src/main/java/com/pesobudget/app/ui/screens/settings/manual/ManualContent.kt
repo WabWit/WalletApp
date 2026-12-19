@@ -325,6 +325,22 @@ object ManualContent {
                     "transaction that is split counts once for each split shown, so an income " +
                     "in two splits is two.",
             )
+            bullet(
+                "Savings rate: income minus expense, as a share of income. It shows a dash " +
+                    "when there was no income, and a negative rate in red when you spent more " +
+                    "than you earned.",
+            )
+            bullet(
+                "Compared with the previous period: income and expense against the window of " +
+                    "the same number of days just before the range, as a percentage up or " +
+                    "down. It says No prior data when the earlier window had none of that kind.",
+            )
+            sub("Cash flow")
+            bullet(
+                "Net cash flow: income minus expense for each day, or each month for a long " +
+                    "range, with the net for the whole range under the title. Green bars are " +
+                    "above zero and red bars below it.",
+            )
             sub("Income")
             bullet("Income by category: a donut chart in greens and blues of where income came from.")
             bullet(
@@ -336,6 +352,14 @@ object ManualContent {
             bullet(
                 "Daily spending, or Monthly spending for long periods: how spending moved " +
                     "over time.",
+            )
+            sub("Budgets")
+            bullet(
+                "Budget health: how many active budgets are on track (under 80% used), " +
+                    "warning (80% up to the limit) and over (at or past the limit). Each " +
+                    "budget is counted in its own current period, not in the range you " +
+                    "picked, and as on the Budgets screen it counts hidden expenses too. The " +
+                    "section only appears when you have an active budget.",
             )
             sub("Wallet comparison")
             bullet(

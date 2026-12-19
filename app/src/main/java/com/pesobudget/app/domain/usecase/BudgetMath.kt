@@ -28,6 +28,27 @@ data class BudgetProgress(val amount: Long, val spent: Long) {
         }
 }
 
+/** How many budgets are in each state; the states are those of [BudgetProgress.level]. */
+data class BudgetHealth(val onTrack: Int, val warning: Int, val over: Int) {
+    val total: Int get() = onTrack + warning + over
+
+    companion object {
+        fun of(progress: Iterable<BudgetProgress>): BudgetHealth {
+            var onTrack = 0
+            var warning = 0
+            var over = 0
+            for (p in progress) {
+                when (p.level) {
+                    BudgetLevel.NORMAL -> onTrack++
+                    BudgetLevel.WARNING -> warning++
+                    BudgetLevel.OVER -> over++
+                }
+            }
+            return BudgetHealth(onTrack, warning, over)
+        }
+    }
+}
+
 object SafeToSpend {
     /**
      * Available balance minus what is still reserved by active budgets. Overspent budgets
