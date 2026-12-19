@@ -33,6 +33,7 @@ object Routes {
 
     const val APPEARANCE = "appearance"
     const val DATA = "data"
+    const val MANUAL = "manual"
     const val ABOUT = "about"
 
     const val CATEGORIES = "categories"

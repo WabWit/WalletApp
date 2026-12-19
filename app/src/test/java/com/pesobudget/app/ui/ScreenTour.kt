@@ -152,6 +152,7 @@ fun ComposeTestRule.tourEveryScreen(check: (screen: String) -> Unit) {
     for ((entry, expected) in listOf(
         "Appearance" to "Dark (default)",
         "Data" to "Export CSV",
+        "Instruction manual" to "Getting started",
         "About" to "All data stays on this device.",
     )) {
         scrollAndTap(entry)

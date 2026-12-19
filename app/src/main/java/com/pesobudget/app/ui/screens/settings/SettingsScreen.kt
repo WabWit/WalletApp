@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Category
@@ -60,6 +61,10 @@ private val entries = listOf(
     SettingsEntry(
         Routes.DATA, "Data", "CSV export and import, backup and restore",
         Icons.Outlined.Storage,
+    ),
+    SettingsEntry(
+        Routes.MANUAL, "Instruction manual", "How every part of the app works",
+        Icons.AutoMirrored.Outlined.MenuBook,
     ),
     SettingsEntry(
         Routes.ABOUT, "About", "Version and privacy",
