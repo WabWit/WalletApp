@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -18,11 +19,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.period.RangePreset
+import com.pesobudget.app.domain.usecase.SplitSummary
 import com.pesobudget.app.domain.usecase.TrendGranularity
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.DateButton
@@ -93,15 +97,22 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Filters(data, viewModel, formats) { showHidden = true }
+                StatsSection("Overview", "section_overview")
                 if (data.statistics.everythingHidden) {
                     // Empty charts would look like a period with nothing recorded in it.
                     EverythingHidden { showHidden = true }
                     Summary(data, periodTotals = false)
                 } else {
                     Summary(data)
+                    SummaryMetrics(data)
+                    StatsSection("Income", "section_income")
+                    IncomeCategories(data)
+                    IncomeTrend(data, formats)
+                    StatsSection("Expense", "section_expense")
                     Categories(data)
                     SpendingTrend(data, formats)
                 }
+                StatsSection("Wallet comparison", "section_wallets")
                 Balances(data)
             }
             val hiddenSplits = data.hidden.hiddenSplits()
@@ -249,6 +260,112 @@ private fun Summary(data: StatisticsUiState, periodTotals: Boolean = true) {
     }
 }
 
+/** A heading that groups the cards below it; shown whether or not they have anything to chart. */
+@Composable
+private fun StatsSection(title: String, tag: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .semantics { heading() }
+            .testTag(tag),
+    )
+}
+
+/**
+ * Average per day, largest split and number of splits, for income and for expenses. They are
+ * counted over the splits that Statistics shows, so a hidden split is in none of them.
+ */
+@Composable
+private fun SummaryMetrics(data: StatisticsUiState) {
+    val stats = data.statistics
+    ChartCard("Averages and extremes") {
+        MetricsRow("Income", "income", stats.incomeSummary)
+        MetricsRow("Expense", "expense", stats.expenseSummary)
+    }
+}
+
+@Composable
+private fun MetricsRow(label: String, key: String, summary: SplitSummary) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MetricChip("Avg ${Money.format(summary.perDay)}/day", "stat_${key}_avg")
+            MetricChip("Largest ${Money.format(summary.largest)}", "stat_${key}_largest")
+            val noun = if (summary.count == 1) "transaction" else "transactions"
+            MetricChip("${summary.count} $noun", "stat_${key}_count")
+        }
+    }
+}
+
+/** Not a button: it only states a figure. */
+@Composable
+private fun MetricChip(text: String, tag: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag(tag),
+        )
+    }
+}
+
+@Composable
+private fun IncomeCategories(data: StatisticsUiState) {
+    ChartCard("Income by category") {
+        val categories = data.statistics.incomeCategories
+        if (categories.isEmpty()) {
+            ChartEmpty("No income in this range")
+        } else {
+            val status = LocalStatusColors.current
+            val scheme = MaterialTheme.colorScheme
+            val colors = remember(categories.size, status, scheme) {
+                StatsPalette.incomeSlices(
+                    categories.size, status.positive, scheme.tertiary, scheme.background,
+                )
+            }
+            CategoryDonut(categories, colors)
+        }
+    }
+}
+
+@Composable
+private fun IncomeTrend(data: StatisticsUiState, formats: Formats) {
+    val trend = data.statistics.incomeTrend
+    val daily = trend.granularity == TrendGranularity.DAY
+    ChartCard("Income trend") {
+        if (trend.isEmpty) {
+            ChartEmpty("No income to chart in this range")
+        } else {
+            val labels = trend.points.map {
+                if (daily) formats.shortDay(it.start) else formats.month(it.start)
+            }
+            val peak = trend.points.maxBy { it.total }
+            val peakLabel = labels[trend.points.indexOf(peak)]
+            val summary = "Highest: ${Money.format(peak.total)} on $peakLabel"
+            AmountBarChart(
+                values = trend.points.map { it.total },
+                labels = labels,
+                maxLabels = if (daily) 5 else 4,
+                description = "Income chart. $summary",
+                color = StatsPalette.incomeBar(MaterialTheme.colorScheme),
+            )
+            Text(summary, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 @Composable
 private fun Categories(data: StatisticsUiState) {
     ChartCard("Expenses by category") {
@@ -279,6 +396,7 @@ private fun SpendingTrend(data: StatisticsUiState, formats: Formats) {
                 labels = labels,
                 maxLabels = if (daily) 5 else 4,
                 description = "Spending chart. $summary",
+                color = StatsPalette.expenseBar(MaterialTheme.colorScheme),
             )
             Text(summary, style = MaterialTheme.typography.bodyMedium)
         }

@@ -235,6 +235,23 @@ Hiding changes what Statistics adds up and nothing else:
 - Statistics shows how many splits the chosen period and wallet leave out. If every split of all
   that period's income and expenses is hidden, it says so instead of drawing empty charts.
 
+## Statistics
+
+The Statistics tab reads transactions and changes nothing. It has four sections: *Overview*
+(totals, and chips for income and for expenses), *Income* (income by category and the income
+trend), *Expense* (expenses by category and the spending trend) and *Wallet comparison* (current
+balances). The date range and the wallet filter apply to all of them except the balances.
+
+- Every income and expense figure adds up **splits** and skips the ones hidden from statistics
+  (`excludedFromStatistics = 0`). A wallet filter keeps the splits whose own wallet is chosen.
+  Transfers have no splits, so they are never income or expense; their fees are reported apart.
+- **Avg per day** is the total divided by the days in the range, counting its first and last day,
+  rounded to the centavo; it is zero for an empty range. **Largest** is the biggest single visible
+  split. The count is of visible splits, not transactions, so an income in two splits counts twice.
+- Both trends are bucketed the same way: by day for ranges of up to 62 days, by month beyond.
+- The income donut is drawn in greens and blues taken from the theme (`StatsPalette`), not in
+  the categories' own colours.
+
 ## Dashboard
 
 The Dashboard shows the available balance, a row of wallet cards, the totals behind it (Savings, Net worth and Total debt), Safe to spend, *My totals*, the active budgets and the latest transactions.

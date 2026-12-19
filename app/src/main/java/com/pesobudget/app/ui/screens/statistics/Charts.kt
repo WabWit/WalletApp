@@ -49,9 +49,13 @@ import com.pesobudget.app.domain.usecase.StatsMath
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.theme.tabularFigures
 
-/** Expense share per category, with a legend giving names, percentages and amounts. */
+/**
+ * Share per category, with a legend giving names, percentages and amounts. Slices use each
+ * category's own colour unless [colors] gives one for each.
+ */
 @Composable
-fun CategoryDonut(categories: List<CategoryTotal>) {
+fun CategoryDonut(categories: List<CategoryTotal>, colors: List<Color>? = null) {
+    fun colorOf(index: Int) = colors?.getOrNull(index) ?: Color(categories[index].color)
     val shares = StatsMath.permilleShares(categories.map { it.total })
     val total = categories.sumOf { it.total }
     val largeText = LocalDensity.current.fontScale > 1.3f
@@ -67,7 +71,7 @@ fun CategoryDonut(categories: List<CategoryTotal>) {
                     val sweep = shares[index] * 360f / 1000f
                     if (sweep > 0f) {
                         drawArc(
-                            color = Color(category.color),
+                            color = colorOf(index),
                             startAngle = start,
                             sweepAngle = (sweep - gap).coerceAtLeast(0.5f),
                             useCenter = false,
@@ -100,7 +104,7 @@ fun CategoryDonut(categories: List<CategoryTotal>) {
                 Box(
                     Modifier
                         .size(14.dp)
-                        .background(Color(category.color), CircleShape),
+                        .background(colorOf(index), CircleShape),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(category.name)
@@ -124,6 +128,7 @@ fun AmountBarChart(
     maxLabels: Int,
     description: String,
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val producer = remember { CartesianChartModelProducer() }
     LaunchedEffect(values) {
@@ -139,7 +144,6 @@ fun AmountBarChart(
     val spacing = ((labels.size + maxLabels - 1) / maxLabels).coerceAtLeast(1)
     // Many bars shrink to fit the width; a few keep their natural size.
     val zoom = remember { Zoom.min(Zoom.fixed(1f), Zoom.Content) }
-    val color = MaterialTheme.colorScheme.primary
 
     ProvideVicoTheme(rememberM3VicoTheme()) {
         CartesianChartHost(
