@@ -101,7 +101,7 @@ class PresetsUiTest {
 
         openSheet()
         // In their saved order, each with what it would record.
-        compose.onNode(hasText("Lunch") and hasClickAction()).assertExists()
+        compose.await(hasText("Lunch") and hasClickAction())
         compose.await(hasText("Expense · ₱150.00 · Cash → Food", substring = true))
         compose.await(hasText("Transfer · ₱500.00 · Bank → Cash · fee ₱25.00", substring = true))
         // Nothing was opened by the long press itself.
