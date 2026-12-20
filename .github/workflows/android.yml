@@ -41,6 +41,19 @@ jobs:
           if [ "$RELEASE" = true ]; then tasks="assembleRelease $tasks"; fi
           ./gradlew $tasks --stacktrace 2>&1 | tee build.log
 
+      # PresetsUiTest was flaky (its list sometimes never appeared in the sheet), and this step
+      # is what keeps it fixed: five clean runs of the class in a row, each from scratch (no
+      # Gradle build cache, so the tests really run). Any failing run fails the job.
+      - name: Stress PresetsUiTest (5 runs)
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4 5; do
+            echo "::group::PresetsUiTest run $i of 5"
+            ./gradlew cleanTestDebugUnitTest testDebugUnitTest --no-build-cache --tests "*PresetsUiTest" 2>&1 | tee -a stress.log
+            echo "::endgroup::"
+          done
+          echo "PresetsUiTest stress: 5 of 5 runs passed"
+
       - name: Remove signing files
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/walletapp-release.jks"
@@ -79,5 +92,6 @@ jobs:
           name: reports
           path: |
             build.log
+            stress.log
             app/build/reports/
           if-no-files-found: ignore
