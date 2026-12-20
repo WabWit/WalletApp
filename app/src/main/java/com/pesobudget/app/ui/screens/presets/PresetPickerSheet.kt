@@ -52,12 +52,14 @@ fun PresetPickerSheet(
         presetItemsFlow(container.presets, container.wallets, container.categories)
     }
     val items by flow.collectAsStateWithLifecycle(initialValue = null)
+    // Read here, not only inside the sheet: its content is composed in a window of its own, and
+    // reading the state in this function makes the whole sheet recompose when the list arrives.
+    val list = items
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        val list = items
         Column(
             Modifier
                 .navigationBarsPadding()
