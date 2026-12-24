@@ -41,25 +41,10 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = PHONE)
 class PresetsUiTest {
+    @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
     // TEMPORARY DIAGNOSTICS (removed before the fix is committed).
-    private val diagnostics = org.junit.rules.TestRule { base, _ ->
-        object : org.junit.runners.model.Statement() {
-            override fun evaluate() {
-                try {
-                    base.evaluate()
-                } catch (t: Throwable) {
-                    throw AssertionError("${t.message}\nDIAG: ${diagnose()}", t)
-                }
-            }
-        }
-    }
-
-    @get:Rule
-    val chain: org.junit.rules.RuleChain =
-        org.junit.rules.RuleChain.outerRule(compose).around(diagnostics)
-
     private fun dump(node: androidx.compose.ui.semantics.SemanticsNode, depth: Int, out: StringBuilder) {
         out.append("\n").append("  ".repeat(depth)).append(node.boundsInRoot)
         for ((key, value) in node.config) {
@@ -114,7 +99,11 @@ class PresetsUiTest {
                 // Try the gesture again.
             }
         }
-        compose.await(ready)
+        try {
+            compose.await(ready)
+        } catch (t: Throwable) {
+            throw AssertionError("${t.message}\nDIAG: ${diagnose()}", t)
+        }
     }
 
     /** Long press, then the preset with this id. */

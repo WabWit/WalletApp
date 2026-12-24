@@ -44,13 +44,10 @@ jobs:
       - name: TEMP diagnose PresetsUiTest
         if: always()
         run: |
-          # Background CPU load, to widen any race window.
-          for n in 1 2 3; do (while :; do :; done) & done
           for i in $(seq 1 60); do
             echo "ITERATION $i"
             ./gradlew cleanTestDebugUnitTest testDebugUnitTest --no-build-cache --tests "*PresetsUiTest" 2>&1 | tee -a stress.log | grep -A60 -E "PresetsUiTest > .* FAILED" | cut -c1-700 || true
           done
-          kill $(jobs -p) 2>/dev/null || true
           exit 0
 
       - name: Remove signing files
