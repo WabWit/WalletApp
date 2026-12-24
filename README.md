@@ -133,7 +133,8 @@ domain  plain Kotlin with no Android imports: money, periods, rules, CSV
 - All writes go through repositories, which return `Outcome` or a typed `AppError`. A write
   that touches several tables runs in one database transaction.
 - Dependency injection is manual: `AppContainer` owns one instance of everything.
-- The history list is paged (Paging 3).
+- The history list is paged (Paging 3). In the expanded view the pages are still of transactions;
+  the matching splits of each page are read as it is loaded (`ExpandedQuery`).
 - Charts use Vico; the category donut is drawn on a Compose `Canvas`.
 
 ### Package layout (`com.pesobudget.app`)
@@ -483,6 +484,16 @@ replaced in one transaction, and existing receipt files are only changed after i
   the app offers a pre-filled transfer. Edits or deletions that would change an archived
   wallet's balance are blocked.
 - Archived wallets are hidden from pickers and filters; history still shows them, muted.
+- History has a grouped and an expanded view (`historyExpanded` in DataStore, default grouped).
+  Expanded lists one row per split of an expense or income, newest first and in the order the
+  splits were entered, and no row for the transaction; a transfer is one row. Every filter and
+  the search apply to one split at a time (category, wallet, tag and the hide flag are the
+  split's, the amount range is the split's amount, and the search also covers the parent's
+  note), so a filter that matches one split of a transaction lists only that row. Category, tag
+  and *Only hidden* leave transfers out. A row is the same row as in the grouped view, built
+  from the transaction with only that split in it; a split of a transaction with several is
+  titled "Category · note". Tapping opens the parent, swiping deletes the parent (with undo),
+  and the eye-slash button shows that split alone in statistics again.
 - A day's total in history is income minus expense for the transactions shown. Transfers and
   fees are left out.
 - Search ignores case for English letters only (SQLite): `ñ` does not match `Ñ`.

@@ -9,7 +9,7 @@ import java.time.ZoneId
 
 /** Turns a [TransactionFilter] into parameterised SQL. User text is only ever bound. */
 object TransactionQuery {
-    private val AMOUNT_TEXT = Regex("""\d+(\.\d{0,2})?|\.\d{1,2}""")
+    internal val AMOUNT_TEXT = Regex("""\d+(\.\d{0,2})?|\.\d{1,2}""")
 
     fun rows(
         filter: TransactionFilter,
@@ -147,6 +147,6 @@ object TransactionQuery {
         return SimpleSQLiteQuery(select + where + order, args.toTypedArray())
     }
 
-    private fun escapeLike(text: String): String =
+    internal fun escapeLike(text: String): String =
         text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 }

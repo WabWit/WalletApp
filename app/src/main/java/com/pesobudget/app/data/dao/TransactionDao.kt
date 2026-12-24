@@ -102,4 +102,8 @@ interface TransactionDao {
         ],
     )
     fun observeAmounts(query: SupportSQLiteQuery): Flow<List<AmountRow>>
+
+    /** The ids of the splits of one transaction that a filter matches; see [ExpandedQuery]. */
+    @RawQuery
+    suspend fun matchingSplitIds(query: SupportSQLiteQuery): List<Long>
 }

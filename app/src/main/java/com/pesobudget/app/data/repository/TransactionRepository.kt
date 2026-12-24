@@ -3,7 +3,9 @@ package com.pesobudget.app.data.repository
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.flatMap
 import androidx.room.withTransaction
+import com.pesobudget.app.data.dao.ExpandedQuery
 import com.pesobudget.app.data.dao.TransactionQuery
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.AttachmentEntity
@@ -11,6 +13,7 @@ import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TransactionEntity
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.entity.toLedgerEntry
 import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.CategoryType
@@ -45,6 +48,9 @@ data class TransactionInput(
 /** Everything needed to undo a deletion. */
 data class DeletedTransaction(val details: TransactionWithDetails)
 
+/** One row of History with splits shown separately: a split of [details], or a transfer. */
+data class ExpandedRow(val details: TransactionWithDetails, val splitId: Long?)
+
 class TransactionRepository(
     private val db: AppDatabase,
     private val store: AttachmentStore,
@@ -67,6 +73,52 @@ class TransactionRepository(
         return Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false)) {
             dao.pagingSource(query)
         }.flow
+    }
+
+    /**
+     * The rows of History when splits are shown separately: one per matching split of an
+     * expense or income, one per matching transfer. Pages are of transactions, as in [paged];
+     * the splits of each are looked up as the page is read, never for the whole history.
+     */
+    fun pagedExpanded(
+        filter: TransactionFilter,
+        today: Today,
+        firstDayOfWeek: DayOfWeek,
+    ): Flow<PagingData<ExpandedRow>> {
+        val query = ExpandedQuery.rows(filter, today.date, today.zone, firstDayOfWeek)
+        return Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false)) {
+            dao.pagingSource(query)
+        }.flow.map { page ->
+            page.flatMap { details ->
+                if (details.transaction.type == TransactionType.TRANSFER) {
+                    listOf(ExpandedRow(details, splitId = null))
+                } else {
+                    val matching = dao.matchingSplitIds(
+                        ExpandedQuery.matchingSplitIds(
+                            filter, details.transaction.id, today.date, today.zone, firstDayOfWeek,
+                        ),
+                    ).toSet()
+                    details.orderedSplits()
+                        .filter { it.split.id in matching }
+                        .map { ExpandedRow(details, it.split.id) }
+                }
+            }
+        }
+    }
+
+    /** [observeDailyNet] for the rows of [pagedExpanded]: each matching split counts once. */
+    fun observeExpandedDailyNet(
+        filter: TransactionFilter,
+        today: Today,
+        firstDayOfWeek: DayOfWeek,
+    ): Flow<Map<LocalDate, Long>> {
+        val query = ExpandedQuery.amounts(filter, today.date, today.zone, firstDayOfWeek)
+        return dao.observeAmounts(query).map { rows ->
+            StatsMath.dailyNet(
+                rows.map { TimedAmount(it.dateTime, it.type, it.amount) },
+                today.zone,
+            )
+        }.flowOn(Dispatchers.Default)
     }
 
     /** Net total per local day over everything the filter matches, not just loaded pages. */

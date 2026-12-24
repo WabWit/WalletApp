@@ -383,6 +383,24 @@ object ManualContent {
                 "A transaction with splits in several wallets names them, such as Bank + " +
                     "Savings, or Bank +2 for three or more.",
             )
+            bullet(
+                "The button at the top switches between grouped and expanded. Expanded lists " +
+                    "every split of an expense or income as a row of its own, titled by its " +
+                    "category and then the note, and the transaction itself is not listed. A " +
+                    "transfer stays one row. The choice is remembered.",
+            )
+            bullet(
+                "In expanded, search and filters look at one split at a time: filter by a " +
+                    "category, wallet, tag, amount or Only hidden, and only the splits that " +
+                    "match are listed. Search also looks at the note of the transaction. The " +
+                    "day's total counts each split once.",
+            )
+            bullet(
+                "In expanded, a crossed-out eye is on the split that is hidden, and tapping it " +
+                    "shows that split alone in statistics again. Tapping a row opens the whole " +
+                    "transaction, and swiping a row away deletes the whole transaction, with " +
+                    "Undo.",
+            )
             bullet("Tap a transaction to edit it.")
             bullet(
                 "Swipe a transaction away to delete it. Undo brings it back. A long press " +

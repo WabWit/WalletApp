@@ -54,6 +54,15 @@ val TransactionWithDetails.anySplitHidden: Boolean
 val TransactionWithDetails.allSplitsHidden: Boolean
     get() = splits.isNotEmpty() && splits.all { it.split.excludedFromStatistics }
 
+/**
+ * The transaction as if [splitId] were all of it: that split, with its amount. This is how one
+ * split is listed as a row of its own, and it renders like a transaction of a single split.
+ */
+fun TransactionWithDetails.onlySplit(splitId: Long): TransactionWithDetails {
+    val one = splits.first { it.split.id == splitId }
+    return copy(transaction = transaction.copy(amount = one.split.amount), splits = listOf(one))
+}
+
 /** Splits in the order the user entered them. */
 fun TransactionWithDetails.orderedSplits(): List<SplitWithDetails> =
     splits.sortedWith(compareBy({ it.split.sortOrder }, { it.split.id }))

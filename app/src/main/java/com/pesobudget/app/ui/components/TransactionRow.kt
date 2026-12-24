@@ -56,12 +56,14 @@ fun TransactionRow(
     item: TransactionWithDetails,
     modifier: Modifier = Modifier,
     onShowInStatistics: (() -> Unit)? = null,
+    /** Replaces the title, which is the note or else the categories. */
+    titleOverride: String? = null,
 ) {
     val transaction = item.transaction
     val splits = item.orderedSplits()
     val transfer = transaction.type == TransactionType.TRANSFER
     val category = splits.firstOrNull()?.category
-    val title = transaction.note?.takeIf { it.isNotBlank() }
+    val title = titleOverride ?: transaction.note?.takeIf { it.isNotBlank() }
         ?: if (transfer) "Transfer" else splits.map { it.category.name }.distinct().joinToString()
     val tags = splits.flatMap { it.tags }.map { it.name }.distinct()
     // With very large text the amount moves under the details instead of squeezing them.
