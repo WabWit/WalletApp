@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.pesobudget.app.MainActivity
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.domain.model.FeePayer
@@ -79,7 +80,7 @@ class PresetsUiTest {
             for (root in roots) {
                 val view = root.root as? android.view.View
                 append("\nROOT lifecycle=")
-                append(view?.let { androidx.lifecycle.ViewTreeLifecycleOwner.get(it)?.lifecycle?.currentState })
+                append(view?.let { it.findViewTreeLifecycleOwner()?.lifecycle?.currentState })
                 append(" size=").append(view?.width).append("x").append(view?.height)
                 val tree = StringBuilder()
                 dump(root, 1, tree)
