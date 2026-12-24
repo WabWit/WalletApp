@@ -77,13 +77,10 @@ class PresetsUiTest {
                 .fetchSemanticsNodes()
             append("\nroots=").append(roots.size)
             for (root in roots) {
-                val view = (root.root as? androidx.compose.ui.node.RootForTest)?.view
+                val view = root.root as? android.view.View
                 append("\nROOT lifecycle=")
-                append(view?.let { androidx.lifecycle.findViewTreeLifecycleOwner(it)?.lifecycle?.currentState })
+                append(view?.let { androidx.lifecycle.ViewTreeLifecycleOwner.get(it)?.lifecycle?.currentState })
                 append(" size=").append(view?.width).append("x").append(view?.height)
-                if (view?.let { androidx.lifecycle.findViewTreeLifecycleOwner(it) } != null) {
-                    // Only the sheet window's tree is of interest.
-                }
                 val tree = StringBuilder()
                 dump(root, 1, tree)
                 if (tree.contains("preset_sheet")) append(tree.toString().take(3500))
