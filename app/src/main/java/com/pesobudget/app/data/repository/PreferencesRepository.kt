@@ -34,6 +34,14 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[DASHBOARD_COMPACT] = compact }
     }
 
+    /** Whether History lists every split of a transaction as a row of its own. */
+    val historyExpanded: Flow<Boolean> =
+        preferences.map { it[HISTORY_EXPANDED] ?: false }.distinctUntilChanged()
+
+    suspend fun setHistoryExpanded(expanded: Boolean) {
+        store.edit { it[HISTORY_EXPANDED] = expanded }
+    }
+
     suspend fun setOnboardingDone(done: Boolean) {
         store.edit { it[ONBOARDING] = done }
     }
@@ -46,5 +54,6 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
         val THEME = stringPreferencesKey("theme_mode")
         val DASHBOARD_COMPACT = booleanPreferencesKey("dashboard_compact")
+        val HISTORY_EXPANDED = booleanPreferencesKey("history_expanded")
     }
 }

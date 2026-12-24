@@ -63,10 +63,10 @@ fun ComposeTestRule.await(matcher: SemanticsMatcher, unmerged: Boolean = false) 
     }
 }
 
-fun ComposeTestRule.awaitGone(matcher: SemanticsMatcher) {
+fun ComposeTestRule.awaitGone(matcher: SemanticsMatcher, unmerged: Boolean = false) {
     waitUntil(TIMEOUT_MILLIS) {
         passTime()
-        onAllNodes(matcher).fetchSemanticsNodes().isEmpty()
+        onAllNodes(matcher, unmerged).fetchSemanticsNodes().isEmpty()
     }
 }
 

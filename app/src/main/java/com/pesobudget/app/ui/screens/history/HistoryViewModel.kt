@@ -9,6 +9,10 @@ import androidx.paging.insertSeparators
 import androidx.paging.map
 import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.data.entity.onlySplit
+import com.pesobudget.app.data.entity.orderedSplits
+import com.pesobudget.app.data.repository.PreferencesRepository
+import com.pesobudget.app.data.repository.ExpandedRow
 import com.pesobudget.app.data.repository.CategoryRepository
 import com.pesobudget.app.data.repository.DeletionManager
 import com.pesobudget.app.data.repository.PresetRepository
@@ -42,8 +46,17 @@ sealed interface HistoryItem {
         override val key get() = "d${date.toEpochDay()}"
     }
 
-    data class Row(val details: TransactionWithDetails, val date: LocalDate) : HistoryItem {
-        override val key get() = "t${details.transaction.id}"
+    /**
+     * A transaction, or, with splits shown separately, one split of it: then [details] holds
+     * only that split, [splitId] names it and [title] tells it from its siblings.
+     */
+    data class Row(
+        val details: TransactionWithDetails,
+        val date: LocalDate,
+        val splitId: Long? = null,
+        val title: String? = null,
+    ) : HistoryItem {
+        override val key get() = splitId?.let { "s$it" } ?: "t${details.transaction.id}"
     }
 }
 
@@ -60,6 +73,7 @@ class HistoryViewModel(
     private val deletions: DeletionManager,
     private val presets: PresetRepository,
     val time: TimeSource,
+    private val preferences: PreferencesRepository,
 ) : ViewModel() {
     val form = handle.getStateFlow(FORM, FilterForm())
 
@@ -71,19 +85,35 @@ class HistoryViewModel(
             // Wait for a pause in typing before searching.
             .debounce { if (it.query.isEmpty()) 0L else SEARCH_DELAY },
         time.todayFlow(),
-    ) { filter, today -> filter to today }
+        preferences.historyExpanded,
+    ) { filter, today, expanded -> Request(filter, today, expanded) }
         .distinctUntilChanged()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
+    /** Whether every split is listed as a row of its own. */
+    val expanded = preferences.historyExpanded
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setExpanded(expanded: Boolean) {
+        viewModelScope.launch { preferences.setHistoryExpanded(expanded) }
+    }
+
     val items: Flow<PagingData<HistoryItem>> = request
-        .flatMapLatest { (filter, today) ->
-            transactions.paged(filter, today, firstDayOfWeek).map { page ->
-                page.map {
-                    val date = Instant.ofEpochMilli(it.transaction.dateTime)
-                        .atZone(today.zone)
-                        .toLocalDate()
-                    HistoryItem.Row(it, date)
-                }.insertSeparators { before: HistoryItem.Row?, after: HistoryItem.Row? ->
+        .flatMapLatest { (filter, today, expanded) ->
+            fun date(millis: Long) =
+                Instant.ofEpochMilli(millis).atZone(today.zone).toLocalDate()
+
+            val rows: Flow<PagingData<HistoryItem.Row>> = if (expanded) {
+                transactions.pagedExpanded(filter, today, firstDayOfWeek).map { page ->
+                    page.map { it.toRow(date(it.details.transaction.dateTime)) }
+                }
+            } else {
+                transactions.paged(filter, today, firstDayOfWeek).map { page ->
+                    page.map { HistoryItem.Row(it, date(it.transaction.dateTime)) }
+                }
+            }
+            rows.map { page ->
+                page.insertSeparators { before: HistoryItem.Row?, after: HistoryItem.Row? ->
                     val header: HistoryItem? =
                         if (after == null || before?.date == after.date) null
                         else HistoryItem.Header(after.date)
@@ -94,8 +124,12 @@ class HistoryViewModel(
         .cachedIn(viewModelScope)
 
     val dailyNet = request
-        .flatMapLatest { (filter, today) ->
-            transactions.observeDailyNet(filter, today, firstDayOfWeek)
+        .flatMapLatest { (filter, today, expanded) ->
+            if (expanded) {
+                transactions.observeExpandedDailyNet(filter, today, firstDayOfWeek)
+            } else {
+                transactions.observeDailyNet(filter, today, firstDayOfWeek)
+            }
         }
         .catch { emit(emptyMap()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -114,6 +148,7 @@ class HistoryViewModel(
     val message = mutableMessage.asStateFlow()
     private val deleting = mutableSetOf<Long>()
     private val showing = mutableSetOf<Long>()
+    private val showingSplits = mutableSetOf<Long>()
 
     private val mutableShown = MutableStateFlow<Long?>(null)
 
@@ -142,6 +177,21 @@ class HistoryViewModel(
                     is Outcome.Failure -> result.error.message
                 },
             )
+        }
+    }
+
+    /** Shows one split in statistics again, leaving its siblings as they are. */
+    fun showSplitInStatistics(id: Long, splitId: Long) {
+        if (!showingSplits.add(splitId)) return
+        viewModelScope.launch {
+            when (val result = transactions.setSplitExcludedFromStatistics(splitId, false)) {
+                is Outcome.Success -> {
+                    hiddenBefore[id] = listOf(splitId)
+                    mutableShown.value = id
+                }
+                is Outcome.Failure -> mutableMessage.value = result.error.message
+            }
+            showingSplits.remove(splitId)
         }
     }
 
@@ -184,8 +234,32 @@ class HistoryViewModel(
 
     private val hiddenBefore = mutableMapOf<Long, List<Long>>()
 
+    private data class Request(
+        val filter: com.pesobudget.app.domain.model.TransactionFilter,
+        val today: com.pesobudget.app.data.repository.Today,
+        val expanded: Boolean,
+    )
+
     private companion object {
         const val FORM = "filter"
         const val SEARCH_DELAY = 200L
     }
+}
+
+/**
+ * A row for one split, or for a transfer. A split of a transaction with several is titled by its
+ * category, then the note of the transaction, so that its siblings can be told apart.
+ */
+private fun ExpandedRow.toRow(date: LocalDate): HistoryItem.Row {
+    val id = splitId ?: return HistoryItem.Row(details, date)
+    val one = details.onlySplit(id)
+    val title = if (details.splits.size > 1) {
+        listOfNotNull(
+            one.orderedSplits().first().category.name,
+            details.transaction.note?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    } else {
+        null
+    }
+    return HistoryItem.Row(one, date, splitId = id, title = title)
 }

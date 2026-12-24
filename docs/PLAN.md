@@ -160,6 +160,7 @@ Rules are described in [the README](../README.md#transaction-presets).
 - [x] Screens: long press on Add opens the preset sheet, Add pre-fills from a preset (chip, archived hints), Save as preset from Add and History, Load preset… in the Add menu, Settings → Presets (list, reorder, editor)
 - [x] Statistics: income by category donut, income trend, and for both income and expense the average per day, largest split and split count. All of them add up visible splits only (`excludedFromStatistics = 0`) in the chosen range and wallet. Read-only: no schema, backup, CSV or balance change
 - [x] Statistics analytics: net cash flow diverging bars ("Cash flow"), savings rate and previous-period comparison ("Overview"), and budget health counts ("Budgets", each budget in its own current period). Read-only: no schema, backup, CSV or balance change. The budget chips are not tappable: Statistics has no scroll target on the Dashboard
+- [x] History expanded view: a Grouped / Expanded toggle in the top bar (`historyExpanded` in DataStore) lists each split of an expense or income as its own row (a transfer stays one row). Filters and search run per split (`ExpandedQuery`), the day total counts each split once, paging stays on transactions. Tap opens the parent, swipe deletes the parent with undo, the eye-slash is the split's own. No schema, backup, CSV or balance change
 
 ## Instruction manual
 

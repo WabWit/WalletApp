@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -93,6 +95,7 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     val viewModel = appViewModel { c, handle ->
         HistoryViewModel(
             handle, c.transactions, c.wallets, c.categories, c.deletions, c.presets, c.time,
+            c.preferences,
         )
     }
     val form by viewModel.form.collectImmediately()
@@ -101,6 +104,7 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     val dailyNet by viewModel.dailyNet.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val shown by viewModel.shown.collectAsStateWithLifecycle()
+    val expanded by viewModel.expanded.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     var showFilters by rememberSaveable { mutableStateOf(false) }
     // The transaction being saved as a preset, and the name to start from.
@@ -128,6 +132,16 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     ScreenScaffold(
         title = "History",
         actions = {
+            IconButton(
+                onClick = { viewModel.setExpanded(!expanded) },
+                modifier = Modifier.testTag("history_expand_toggle"),
+            ) {
+                if (expanded) {
+                    Icon(Icons.Outlined.UnfoldLess, contentDescription = "Group transactions")
+                } else {
+                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "Show splits separately")
+                }
+            }
             IconButton(onClick = { showFilters = true }) {
                 BadgedBox(
                     badge = { if (form.filterCount > 0) Badge { Text("${form.filterCount}") } },
@@ -202,7 +216,8 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
                     )
                 items.itemCount == 0 -> DelayedLoading()
                 else -> TransactionList(
-                    form, items, dailyNet, onEdit, viewModel::delete, viewModel::showInStatistics,
+                    form, expanded, items, dailyNet, onEdit, viewModel::delete,
+                    viewModel::showInStatistics, viewModel::showSplitInStatistics,
                     onSaveAsPreset = { id, name ->
                         presetError = null
                         presetStart = name
@@ -250,18 +265,20 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
 @Composable
 private fun TransactionList(
     form: FilterForm,
+    expanded: Boolean,
     items: LazyPagingItems<HistoryItem>,
     dailyNet: Map<LocalDate, Long>,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onShowInStatistics: (Long) -> Unit,
+    onShowSplitInStatistics: (id: Long, splitId: Long) -> Unit,
     onSaveAsPreset: (id: Long, suggestedName: String) -> Unit,
 ) {
     val formats = rememberFormats()
     val listState = rememberLazyListState()
     // A new search or filter starts from the top; returning to the screen keeps the place.
-    var shownFor by rememberSaveable { mutableIntStateOf(form.toFilter().hashCode()) }
-    val current = form.toFilter().hashCode()
+    var shownFor by rememberSaveable { mutableIntStateOf(form.toFilter().hashCode() * 2 + if (expanded) 1 else 0) }
+    val current = form.toFilter().hashCode() * 2 + if (expanded) 1 else 0
     LaunchedEffect(current) {
         if (current != shownFor) {
             shownFor = current
@@ -282,8 +299,19 @@ private fun TransactionList(
         ) { index ->
             when (val item = items[index]) {
                 is HistoryItem.Header -> DayHeader(item.date, dailyNet[item.date], formats)
-                is HistoryItem.Row ->
-                    SwipeableRow(item.details, onEdit, onDelete, onShowInStatistics, onSaveAsPreset)
+                is HistoryItem.Row -> SwipeableRow(
+                    item.details,
+                    onEdit,
+                    onDelete,
+                    onShowInStatistics = {
+                        // A row of its own shows only its own split again.
+                        if (item.splitId == null) onShowInStatistics(it)
+                        else onShowSplitInStatistics(it, item.splitId)
+                    },
+                    onSaveAsPreset = onSaveAsPreset,
+                    title = item.title,
+                    tag = "row_${item.key}",
+                )
                 null -> Unit
             }
         }
@@ -317,6 +345,8 @@ private fun SwipeableRow(
     onDelete: (Long) -> Unit,
     onShowInStatistics: (Long) -> Unit,
     onSaveAsPreset: (id: Long, suggestedName: String) -> Unit,
+    title: String? = null,
+    tag: String = "",
 ) {
     val id = details.transaction.id
     val delete by rememberUpdatedState({ onDelete(id) })
@@ -354,6 +384,7 @@ private fun SwipeableRow(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .heightIn(min = 56.dp)
+                .testTag(tag)
                 .combinedClickable(
                     onClickLabel = "Edit",
                     onLongClickLabel = "More options",
@@ -369,7 +400,11 @@ private fun SwipeableRow(
                     )
                 },
         ) {
-            TransactionRow(details, onShowInStatistics = { onShowInStatistics(id) })
+            TransactionRow(
+                details,
+                onShowInStatistics = { onShowInStatistics(id) },
+                titleOverride = title,
+            )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text("Edit") },
