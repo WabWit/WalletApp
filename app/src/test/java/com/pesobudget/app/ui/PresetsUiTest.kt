@@ -40,8 +40,58 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = PHONE)
 class PresetsUiTest {
-    @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    // TEMPORARY DIAGNOSTICS (removed before the fix is committed).
+    private val diagnostics = org.junit.rules.TestRule { base, _ ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } catch (t: Throwable) {
+                    throw AssertionError("${t.message}\nDIAG: ${diagnose()}", t)
+                }
+            }
+        }
+    }
+
+    @get:Rule
+    val chain: org.junit.rules.RuleChain =
+        org.junit.rules.RuleChain.outerRule(compose).around(diagnostics)
+
+    private fun dump(node: androidx.compose.ui.semantics.SemanticsNode, depth: Int, out: StringBuilder) {
+        out.append("\n").append("  ".repeat(depth)).append(node.boundsInRoot)
+        for ((key, value) in node.config) {
+            val text = value.toString().take(80)
+            out.append(" ").append(key.name).append("=").append(text)
+        }
+        for (child in node.children) dump(child, depth + 1, out)
+    }
+
+    private fun diagnose(): String = buildString {
+        val looper = shadowOf(Looper.getMainLooper())
+        append("looper idle=").append(looper.isIdle).append(" next=").append(looper.nextScheduledTaskTime)
+        append(" activity=").append(compose.activity.lifecycle.currentState)
+        try {
+            val roots = compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            append("\nroots=").append(roots.size)
+            for (root in roots) {
+                val view = (root.root as? androidx.compose.ui.node.RootForTest)?.view
+                append("\nROOT lifecycle=")
+                append(view?.let { androidx.lifecycle.findViewTreeLifecycleOwner(it)?.lifecycle?.currentState })
+                append(" size=").append(view?.width).append("x").append(view?.height)
+                if (view?.let { androidx.lifecycle.findViewTreeLifecycleOwner(it) } != null) {
+                    // Only the sheet window's tree is of interest.
+                }
+                val tree = StringBuilder()
+                dump(root, 1, tree)
+                if (tree.contains("preset_sheet")) append(tree.toString().take(3500))
+            }
+        } catch (e: Throwable) {
+            append("\ndiag failed: $e")
+        }
+    }
 
     private val addButton = hasContentDescription("Add transaction")
     private val sheet = hasTestTag("preset_sheet")
