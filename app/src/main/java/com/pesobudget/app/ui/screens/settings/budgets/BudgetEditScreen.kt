@@ -35,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.PeriodType
-import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.ui.components.ConfirmDialog
 import com.pesobudget.app.ui.components.DateButton
 import com.pesobudget.app.ui.components.DropdownField
@@ -45,6 +45,7 @@ import com.pesobudget.app.ui.components.IconCatalog
 import com.pesobudget.app.ui.components.LoadState
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.MoneyField
+import com.pesobudget.app.ui.components.MoneyRule
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.SectionHeader
 import com.pesobudget.app.ui.components.appViewModel
@@ -171,8 +172,9 @@ private fun Fields(
         value = form.amount,
         onValueChange = { value -> viewModel.edit { it.copy(amount = value) } },
         label = "Budget amount per period",
+        rule = MoneyRule.POSITIVE,
         error = "Enter an amount greater than zero"
-            .takeIf { show && (Money.parse(form.amount) ?: 0) <= 0 },
+            .takeIf { show && (MoneyExpression.centavos(form.amount) ?: 0) <= 0 },
     )
     SectionHeader("Period")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

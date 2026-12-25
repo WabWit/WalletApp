@@ -10,6 +10,7 @@ import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
@@ -78,10 +79,10 @@ data class TransactionForm(
     val anyWalletToChoose: Boolean get() = splits.any { it.walletId == SplitForm.NO_WALLET }
 
     fun toDraft(): TransactionDraft {
-        val total = Money.parse(amount)
+        val total = MoneyExpression.centavos(amount)
         val drafts = when {
             type == TransactionType.TRANSFER -> emptyList()
-            splitMode -> splits.map { it.toDraft(Money.parse(it.amount)) }
+            splitMode -> splits.map { it.toDraft(MoneyExpression.centavos(it.amount)) }
             else -> listOf(splits.first().toDraft(total))
         }
         // A split with no wallet to take must not fall back to the form's: it leaves the draft
@@ -93,7 +94,7 @@ data class TransactionForm(
             walletId = if (pending) null else walletId,
             toWalletId = toWalletId,
             amount = total,
-            fee = if (fee.isBlank()) 0 else Money.parse(fee),
+            fee = if (fee.isBlank()) 0 else MoneyExpression.centavos(fee),
             feePayer = feePayer,
             note = note,
             splits = drafts,
@@ -105,8 +106,8 @@ data class TransactionForm(
         type = type,
         walletId = walletId ?: NO_WALLET,
         toWalletId = toWalletId,
-        amount = Money.parse(amount) ?: 0,
-        fee = Money.parse(fee) ?: 0,
+        amount = MoneyExpression.centavos(amount) ?: 0,
+        fee = MoneyExpression.centavos(fee) ?: 0,
         feePayer = feePayer,
     )
 

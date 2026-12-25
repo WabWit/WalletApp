@@ -23,6 +23,7 @@ import com.pesobudget.app.data.entity.WalletEntity
 import com.pesobudget.app.data.repository.WalletInput
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.usecase.NameRules
 import kotlinx.parcelize.Parcelize
 import kotlin.math.abs
@@ -60,7 +61,9 @@ data class WalletForm(
 
     /** Null when the balance text is not a number. A blank balance means zero. */
     fun toInput(): WalletInput? {
-        val amount = if (balance.isBlank()) 0L else Money.parse(balance) ?: return null
+        val amount = if (balance.isBlank()) 0L else MoneyExpression.centavos(balance) ?: return null
+        // The sign comes from the "I owe" switch, so the typed amount is a size, never negative.
+        if (amount < 0) return null
         return WalletInput(name, type, if (owes) -amount else amount, color, icon)
     }
 
@@ -117,6 +120,7 @@ fun WalletFormFields(
             value = form.balance,
             onValueChange = { onChange(form.copy(balance = it)) },
             label = "Initial balance",
+            rule = MoneyRule.NOT_NEGATIVE,
             enabled = balanceEnabled,
             supportingText = if (balanceEnabled) {
                 "What the wallet held before your first transaction here"

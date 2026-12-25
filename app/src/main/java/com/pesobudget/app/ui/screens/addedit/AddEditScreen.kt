@@ -57,6 +57,7 @@ import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
 import com.pesobudget.app.domain.model.canBeHidden
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.usecase.SpendingWarning
 import com.pesobudget.app.domain.usecase.ValidationError
 import com.pesobudget.app.ui.components.CappedFontScale
@@ -70,6 +71,7 @@ import com.pesobudget.app.ui.components.LoadState
 import com.pesobudget.app.ui.components.LoadStateContent
 import com.pesobudget.app.ui.components.LocalShowMessage
 import com.pesobudget.app.ui.components.MoneyField
+import com.pesobudget.app.ui.components.MoneyRule
 import com.pesobudget.app.ui.components.NamePrompt
 import com.pesobudget.app.ui.components.ScreenScaffold
 import com.pesobudget.app.ui.components.SectionHeader
@@ -356,6 +358,7 @@ internal fun TransactionFields(
         value = form.amount,
         onValueChange = { value -> onEdit { it.copy(amount = value) } },
         label = "Amount",
+        rule = MoneyRule.POSITIVE,
         textStyle = MaterialTheme.typography.displaySmall,
         error = errorIf(ValidationError.AmountNotPositive, "Enter an amount greater than zero"),
         modifier = Modifier.testTag("amount"),
@@ -576,6 +579,7 @@ private fun TransferFields(
         value = form.fee,
         onValueChange = { value -> onEdit { it.copy(fee = value) } },
         label = "Fee (optional)",
+        rule = MoneyRule.NOT_NEGATIVE,
         error = "Enter a fee of zero or more".takeIf { ValidationError.FeeInvalid in ui.errors },
         modifier = Modifier.testTag("fee"),
     )
@@ -678,6 +682,7 @@ private fun SplitFields(
                             }
                         },
                         label = "Split amount",
+                        rule = MoneyRule.POSITIVE,
                         error = "Enter an amount greater than zero"
                             .takeIf { ValidationError.SplitAmountNotPositive(index) in errors },
                         modifier = Modifier.testTag("split_amount_$index"),
@@ -746,7 +751,7 @@ private fun SplitFields(
     }
 
     ui.splitDifference?.let { difference ->
-        val total = Money.parse(form.amount) ?: 0
+        val total = MoneyExpression.centavos(form.amount) ?: 0
         Text(
             "Allocated ${Money.format(total - difference)} of ${Money.format(total)}. " + when {
                 difference > 0 -> "${Money.format(difference)} left to allocate."

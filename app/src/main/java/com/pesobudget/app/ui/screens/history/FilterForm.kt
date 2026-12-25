@@ -5,7 +5,7 @@ import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
-import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
 import kotlinx.parcelize.Parcelize
@@ -41,8 +41,8 @@ data class FilterForm(
                 customEnd?.let(LocalDate::ofEpochDay),
             )
         },
-        minAmount = Money.parse(minAmount),
-        maxAmount = Money.parse(maxAmount),
+        minAmount = MoneyExpression.centavos(minAmount),
+        maxAmount = MoneyExpression.centavos(maxAmount),
         hidden = hidden,
     )
 
@@ -51,15 +51,15 @@ data class FilterForm(
         get() = types.size + walletIds.size + categoryIds.size + tagIds.size +
             listOfNotNull(
                 preset,
-                Money.parse(minAmount),
-                Money.parse(maxAmount),
+                MoneyExpression.centavos(minAmount),
+                MoneyExpression.centavos(maxAmount),
                 hidden.takeIf { it != HiddenFilter.ANY },
             ).size
 
     val amountRangeIsEmpty: Boolean
         get() {
-            val min = Money.parse(minAmount) ?: return false
-            val max = Money.parse(maxAmount) ?: return false
+            val min = MoneyExpression.centavos(minAmount) ?: return false
+            val max = MoneyExpression.centavos(maxAmount) ?: return false
             return min > max
         }
 

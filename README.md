@@ -179,6 +179,26 @@ initial balance
   overspent budget as less than zero). It can be negative.
 - A budget is neutral below 80%, amber from 80%, and red from 100%.
 
+### Quick math in amount fields
+
+Every amount field (`MoneyField`) takes arithmetic as well as a number: `1000+250`,
+`(2+3)*4`, `100/3`. The grammar is numbers, `+ - * /`, brackets and unary minus with the usual
+precedence; no percent, exponent, functions or variables. `MoneyExpression` (pure Kotlin, a
+recursive-descent parser, no script engine) evaluates it exactly as a fraction and rounds once,
+at the end, to the nearest centavo, a half centavo going away from zero. A result over
+₱999,999,999,999.99 or a division by zero is invalid.
+
+- The field's text is the expression as typed. Forms keep that text and read it with
+  `MoneyExpression.centavos`, so the validation rules (amount > 0, fee ≥ 0, splits sum to the
+  total) all apply to evaluated values. `Money.parse` stays strict and is what CSV import uses.
+- Operator buttons (`+ − × ÷ ( )`) show under the focused field and insert at the cursor. A chip
+  `= ₱150.00` appears when the text is an expression. When focus leaves, a valid field's text
+  becomes the plain amount, such as `150.00`; invalid text is left, with its error.
+- A field takes a sign rule: transaction and split amounts and budgets must be above zero, fees,
+  initial balances (the "I owe" switch gives them their sign) and filter amounts cannot be
+  negative.
+- No schema, backup, CSV or balance change: the stored value is still centavos.
+
 ### Debt wallets
 
 A wallet of type **Debt** records money you owe, and normally has a negative balance. The app

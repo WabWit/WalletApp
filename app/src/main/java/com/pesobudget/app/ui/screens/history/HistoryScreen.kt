@@ -70,6 +70,7 @@ import androidx.paging.compose.itemKey
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.DelayedLoading
@@ -476,10 +477,10 @@ private fun ActiveFilters(
             }
             add(ActiveFilter(label) { it.copy(preset = null, customStart = null, customEnd = null) })
         }
-        Money.parse(form.minAmount)?.let { min ->
+        MoneyExpression.centavos(form.minAmount)?.let { min ->
             add(ActiveFilter("At least ${Money.format(min)}") { it.copy(minAmount = "") })
         }
-        Money.parse(form.maxAmount)?.let { max ->
+        MoneyExpression.centavos(form.maxAmount)?.let { max ->
             add(ActiveFilter("At most ${Money.format(max)}") { it.copy(maxAmount = "") })
         }
         if (form.hidden != HiddenFilter.ANY) {
