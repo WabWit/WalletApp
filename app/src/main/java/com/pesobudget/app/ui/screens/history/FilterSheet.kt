@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.period.PeriodLabels
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.ui.components.DateButton
 import com.pesobudget.app.ui.components.MoneyField
@@ -48,6 +49,7 @@ internal fun RangePreset.label() = when (this) {
     RangePreset.LAST_3_MONTHS -> "Last 3 months"
     RangePreset.THIS_YEAR -> "This year"
     RangePreset.CUSTOM -> "Custom"
+    else -> PeriodLabels.optionName(this)
 }
 
 internal fun HiddenFilter.filterLabel() = when (this) {

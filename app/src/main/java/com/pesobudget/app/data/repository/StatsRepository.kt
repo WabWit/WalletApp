@@ -45,7 +45,16 @@ data class Statistics(
 class StatsRepository(private val db: AppDatabase) {
     private val dao = db.statsDao()
 
-    fun observe(range: DateRange, zone: ZoneId, walletId: Long?): Flow<Statistics> {
+    /**
+     * Statistics for [range]. [previous] is the window [Statistics.previousTotals] covers; it is
+     * the same number of days just before [range] unless the caller says otherwise.
+     */
+    fun observe(
+        range: DateRange,
+        zone: ZoneId,
+        walletId: Long?,
+        previous: DateRange = StatsMath.previousRange(range),
+    ): Flow<Statistics> {
         val start = range.startMillis(zone)
         val end = range.endMillisExclusive(zone)
         val spending = combine(
@@ -61,7 +70,6 @@ class StatsRepository(private val db: AppDatabase) {
                 hiddenSplitCount = hidden,
             )
         }
-        val previous = StatsMath.previousRange(range)
         return combine(
             spending,
             dao.observeIncomeByCategory(start, end, walletId),

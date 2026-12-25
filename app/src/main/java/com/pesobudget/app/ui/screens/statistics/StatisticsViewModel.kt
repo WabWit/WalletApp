@@ -1,6 +1,5 @@
 package com.pesobudget.app.ui.screens.statistics
 
-import android.os.Parcelable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,18 +19,21 @@ import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
 import com.pesobudget.app.domain.usecase.BudgetHealth
+import com.pesobudget.app.domain.usecase.StatsMath
+import com.pesobudget.app.domain.period.PeriodLabels
+import com.pesobudget.app.data.repository.PreferencesRepository
+import java.time.DayOfWeek
+import kotlinx.coroutines.flow.first
 import com.pesobudget.app.ui.components.Loader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
-import kotlinx.parcelize.Parcelize
 import java.time.LocalDate
-import java.time.temporal.WeekFields
+import java.time.YearMonth
 import java.util.Locale
 
-@Parcelize
 data class StatsFilter(
     val preset: RangePreset = RangePreset.THIS_MONTH,
     /** Epoch days, both inclusive; used by the custom range only. */
@@ -39,7 +41,7 @@ data class StatsFilter(
     val customEnd: Long? = null,
     /** Null means every wallet. */
     val walletId: Long? = null,
-) : Parcelable {
+) {
     fun selection() = RangeSelection(
         preset,
         customStart?.let(LocalDate::ofEpochDay),
@@ -60,6 +62,12 @@ data class StatisticsUiState(
      * count every expense, hidden or not, as everywhere else.
      */
     val budgets: List<BudgetStatus> = emptyList(),
+    /** What [Statistics.previousTotals] covers: the window the comparison card is about. */
+    val previousRange: DateRange = StatsMath.previousRange(range),
+    /** The period in words, as of when it was resolved. */
+    val periodLabel: String = "",
+    /** The date the period was resolved on. */
+    val today: LocalDate = range.start,
 ) {
     /** The active budgets by state; null when there are none, and then nothing is shown. */
     val budgetHealth: BudgetHealth? = budgets.filter { it.budget.isActive }
@@ -89,21 +97,35 @@ class StatisticsViewModel(
     private val transactions: TransactionRepository,
     private val time: TimeSource,
     private val budgets: BudgetRepository,
+    private val preferences: PreferencesRepository,
 ) : ViewModel() {
-    private val filter = handle.getStateFlow(FILTER, StatsFilter())
+    /** The period lives in DataStore, so it outlasts the app; the wallet is for this visit. */
+    private val wallet = handle.getStateFlow<Long?>(WALLET, null)
+    private val filter = combine(preferences.statsRange, wallet) { selection, walletId ->
+        StatsFilter(
+            selection.preset,
+            selection.customStart?.toEpochDay(),
+            selection.customEnd?.toEpochDay(),
+            walletId,
+        )
+    }
 
     private val loader = Loader(viewModelScope) {
         combine(filter, time.todayFlow()) { f, today -> f to today }
             .flatMapLatest { (current, today) ->
-                val firstDay = WeekFields.of(Locale.getDefault()).firstDayOfWeek
-                val range = current.selection().resolve(today.date, firstDay)
+                val selection = current.selection()
+                val range = selection.resolve(today.date, WEEK_STARTS_ON)
+                val previous = selection.previousRange(today.date, WEEK_STARTS_ON)
+                val label = PeriodLabels.resolved(selection, today.date, WEEK_STARTS_ON, Locale.getDefault())
                 combine(
-                    stats.observe(range, today.zone, current.walletId),
+                    stats.observe(range, today.zone, current.walletId, previous),
                     wallets.observeAll(),
                     stats.hidden(range, today.zone, current.walletId),
                     budgets.observeStatuses(),
                 ) { statistics, walletList, hidden, budgetList ->
-                    StatisticsUiState(current, range, statistics, walletList, hidden, budgetList)
+                    StatisticsUiState(
+                        current, range, statistics, walletList, hidden, budgetList, previous, label, today.date,
+                    )
                 }
             }
     }
@@ -126,33 +148,56 @@ class StatisticsViewModel(
         mutableMessage.value = null
     }
 
+    /** Picks a relative preset, or [RangePreset.CUSTOM] with the dates it already has. */
     fun setPreset(preset: RangePreset) {
-        val current = filter.value
-        val today = time.today().date
-        handle[FILTER] = if (preset == RangePreset.CUSTOM) {
-            current.copy(
-                preset = preset,
-                customStart = current.customStart ?: today.withDayOfMonth(1).toEpochDay(),
-                customEnd = current.customEnd ?: today.toEpochDay(),
+        viewModelScope.launch {
+            val current = preferences.statsRange.first()
+            val today = time.today().date
+            preferences.setStatsRange(
+                if (preset == RangePreset.CUSTOM) {
+                    RangeSelection(
+                        preset,
+                        current.customStart.takeIf { current.preset == preset } ?: today.withDayOfMonth(1),
+                        current.customEnd.takeIf { current.preset == preset } ?: today,
+                    )
+                } else {
+                    RangeSelection(preset)
+                },
             )
-        } else {
-            current.copy(preset = preset, customStart = null, customEnd = null)
         }
     }
 
-    fun setCustomStart(date: LocalDate) {
-        handle[FILTER] = filter.value.copy(customStart = date.toEpochDay())
+    fun setMonth(month: YearMonth) {
+        viewModelScope.launch {
+            preferences.setStatsRange(RangeSelection(RangePreset.MONTH_PICKER, month.atDay(1)))
+        }
     }
 
-    fun setCustomEnd(date: LocalDate) {
-        handle[FILTER] = filter.value.copy(customEnd = date.toEpochDay())
+    fun setYear(year: Int) {
+        viewModelScope.launch {
+            preferences.setStatsRange(RangeSelection(RangePreset.YEAR_PICKER, LocalDate.of(year, 1, 1)))
+        }
+    }
+
+    fun setCustomStart(date: LocalDate) = editCustom { it.copy(customStart = date) }
+
+    fun setCustomEnd(date: LocalDate) = editCustom { it.copy(customEnd = date) }
+
+    private fun editCustom(change: (RangeSelection) -> RangeSelection) {
+        viewModelScope.launch {
+            val current = preferences.statsRange.first()
+            if (current.preset == RangePreset.CUSTOM) preferences.setStatsRange(change(current))
+        }
     }
 
     fun setWallet(id: Long?) {
-        handle[FILTER] = filter.value.copy(walletId = id)
+        handle[WALLET] = id
     }
 
     private companion object {
-        const val FILTER = "stats_filter"
+        const val WALLET = "stats_wallet"
+
+        /** Weeks run Monday to Sunday here, whatever the device's locale. */
+        val WEEK_STARTS_ON = DayOfWeek.MONDAY
     }
 }

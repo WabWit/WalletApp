@@ -318,10 +318,31 @@ object ManualContent {
                     "are left out of everything on this screen except the balances.",
             )
             bullet(
-                "Date range: Today, This week, This month, Last month, Last 3 months, This " +
-                    "year or a Custom range. The Wallet filter counts only the splits in the " +
-                    "wallet you pick: choosing Bank shows the splits whose wallet is Bank, not " +
-                    "every transaction that touched it.",
+                "Date range: the chips are This week, This month, Last month, Last 3 months, " +
+                    "This year and Custom range. More periods lists the rest: Today, " +
+                    "Yesterday, Last 7 days, Last 30 days, Last week, This quarter, Last " +
+                    "quarter, Last year, Choose month and Choose year. The line under the " +
+                    "chips says which days are covered.",
+            )
+            bullet(
+                "Weeks run Monday to Sunday and quarters are Jan–Mar, Apr–Jun, Jul–Sep and " +
+                    "Oct–Dec. Last 7 days and Last 30 days are rolling and end today. Relative " +
+                    "periods such as This month move on by themselves: open the app next month " +
+                    "and it shows the new month. A Custom range, a month or a year you choose " +
+                    "stays exactly as picked. The period you choose is remembered when you " +
+                    "close the app, and it starts as This month.",
+            )
+            bullet(
+                "Compared with the previous period: a whole month, quarter or year you pick " +
+                    "(a chosen month or year, or a Custom range that is exactly one) is " +
+                    "compared with the calendar month, quarter or year before it, so December " +
+                    "is set against November. Every other period is compared with the same " +
+                    "number of days just before it.",
+            )
+            bullet(
+                "The Wallet filter counts only the splits in the wallet you pick: choosing " +
+                    "Bank shows the splits whose wallet is Bank, not every transaction that " +
+                    "touched it.",
             )
             bullet("The N hidden chip lists what is left out and lets you bring it back.")
             sub("Overview")
