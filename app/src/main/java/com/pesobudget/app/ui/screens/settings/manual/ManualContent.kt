@@ -127,6 +127,14 @@ object ManualContent {
                 "Tap + to add a transaction. Choose Expense, Income or Transfer, then fill in " +
                     "the amount, the wallet, the category and, if you like, a note.",
             )
+            bullet(
+                "Quick math: every amount field, including fees, split amounts, a wallet's " +
+                    "initial balance, a budget and the History amount filter, takes a sum such " +
+                    "as 1000+250 or (120+80)*3. Use + - × ÷ and brackets, from the buttons " +
+                    "under the field while it is selected. A chip shows what it comes to; " +
+                    "that amount is what gets saved, rounded to the nearest centavo, and the " +
+                    "field shows it once you move on.",
+            )
             bullet("The date and time start at now. Change them for something that happened earlier.")
             bullet("An expense lowers a wallet, and an income raises it.")
             bullet("The note is free text. History search finds it.")

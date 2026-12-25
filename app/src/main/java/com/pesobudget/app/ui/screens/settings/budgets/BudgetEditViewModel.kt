@@ -13,6 +13,7 @@ import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.PeriodType
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.period.BudgetPeriods
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.ui.components.Loader
@@ -137,7 +138,7 @@ class BudgetEditViewModel(
                 BudgetInput(
                     id = id.takeIf { it > 0 },
                     categoryId = current.categoryId,
-                    amount = Money.parse(current.amount),
+                    amount = MoneyExpression.centavos(current.amount),
                     periodType = current.periodType,
                     periodLengthDays = current.lengthDays,
                     startDate = LocalDate.ofEpochDay(current.startDate),

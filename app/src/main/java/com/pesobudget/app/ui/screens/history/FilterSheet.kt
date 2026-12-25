@@ -30,6 +30,7 @@ import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.ui.components.DateButton
 import com.pesobudget.app.ui.components.MoneyField
+import com.pesobudget.app.ui.components.MoneyRule
 import com.pesobudget.app.ui.components.SectionHeader
 import java.time.LocalDate
 
@@ -178,19 +179,24 @@ fun FilterSheet(
 
             SectionHeader("Amount")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MoneyField(
-                    value = form.minAmount,
-                    onValueChange = { value -> onChange { it.copy(minAmount = value) } },
-                    label = "Minimum",
-                    modifier = Modifier.weight(1f),
-                    error = "Above maximum".takeIf { form.amountRangeIsEmpty },
-                )
-                MoneyField(
-                    value = form.maxAmount,
-                    onValueChange = { value -> onChange { it.copy(maxAmount = value) } },
-                    label = "Maximum",
-                    modifier = Modifier.weight(1f),
-                )
+                // A column each: a money field is the field and its helpers, stacked.
+                Column(Modifier.weight(1f)) {
+                    MoneyField(
+                        value = form.minAmount,
+                        onValueChange = { value -> onChange { it.copy(minAmount = value) } },
+                        label = "Minimum",
+                        rule = MoneyRule.NOT_NEGATIVE,
+                        error = "Above maximum".takeIf { form.amountRangeIsEmpty },
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    MoneyField(
+                        value = form.maxAmount,
+                        onValueChange = { value -> onChange { it.copy(maxAmount = value) } },
+                        label = "Maximum",
+                        rule = MoneyRule.NOT_NEGATIVE,
+                    )
+                }
             }
 
             SectionHeader("Hidden from statistics")
