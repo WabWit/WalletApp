@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -37,7 +38,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.period.PeriodLabels
 import com.pesobudget.app.domain.period.RangePreset
+import java.time.YearMonth
+import java.util.Locale
 import com.pesobudget.app.domain.usecase.SplitSummary
 import com.pesobudget.app.domain.usecase.TrendGranularity
 import com.pesobudget.app.ui.components.AmountText
@@ -52,9 +56,9 @@ import com.pesobudget.app.ui.components.WalletBalanceText
 import com.pesobudget.app.ui.components.appViewModel
 import com.pesobudget.app.ui.components.rememberFormats
 import com.pesobudget.app.ui.components.walletBalanceLabel
-import com.pesobudget.app.ui.screens.history.label
 import com.pesobudget.app.ui.theme.LocalStatusColors
 
+/** The chips; every other option is under "More periods". */
 private val PRESETS = listOf(
     RangePreset.THIS_WEEK,
     RangePreset.THIS_MONTH,
@@ -70,7 +74,7 @@ private data class WalletChoice(val id: Long?, val name: String)
 @Composable
 fun StatisticsScreen(onEdit: (Long) -> Unit) {
     val viewModel = appViewModel { c, handle ->
-        StatisticsViewModel(handle, c.stats, c.wallets, c.transactions, c.time, c.budgets)
+        StatisticsViewModel(handle, c.stats, c.wallets, c.transactions, c.time, c.budgets, c.preferences)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -150,16 +154,33 @@ private fun Filters(
     formats: Formats,
     onShowHidden: () -> Unit,
 ) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var pickingMonth by rememberSaveable { mutableStateOf(false) }
+    var pickingYear by rememberSaveable { mutableStateOf(false) }
+    val selection = data.filter.selection()
+    val onChip = data.filter.preset in PRESETS
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (preset in PRESETS) {
                 FilterChip(
                     selected = data.filter.preset == preset,
                     onClick = { viewModel.setPreset(preset) },
-                    label = { Text(preset.label()) },
+                    label = { Text(PeriodLabels.optionName(preset)) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
+            FilterChip(
+                selected = !onChip,
+                onClick = { choosing = true },
+                label = {
+                    Text(
+                        if (onChip) "More periods"
+                        else PeriodLabels.short(selection, data.today, Locale.getDefault()),
+                    )
+                },
+                trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, contentDescription = null) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("more_periods"),
+            )
         }
         if (data.filter.preset == RangePreset.CUSTOM) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -178,7 +199,8 @@ private fun Filters(
             }
         }
         Text(
-            formats.range(data.range),
+            data.periodLabel,
+            modifier = Modifier.testTag("period_label"),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -207,6 +229,44 @@ private fun Filters(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+    if (choosing) {
+        PeriodChooserDialog(
+            current = data.filter.preset,
+            onPick = { preset ->
+                choosing = false
+                when (preset) {
+                    RangePreset.MONTH_PICKER -> pickingMonth = true
+                    RangePreset.YEAR_PICKER -> pickingYear = true
+                    else -> viewModel.setPreset(preset)
+                }
+            },
+            onDismiss = { choosing = false },
+        )
+    }
+    if (pickingMonth) {
+        val picked = selection.takeIf { it.preset == RangePreset.MONTH_PICKER }
+        MonthPickerDialog(
+            initial = YearMonth.from(picked?.customStart ?: data.today),
+            thisYear = data.today.year,
+            onPick = {
+                pickingMonth = false
+                viewModel.setMonth(it)
+            },
+            onDismiss = { pickingMonth = false },
+        )
+    }
+    if (pickingYear) {
+        val picked = selection.takeIf { it.preset == RangePreset.YEAR_PICKER }
+        YearPickerDialog(
+            initial = (picked?.customStart ?: data.today).year,
+            thisYear = data.today.year,
+            onPick = {
+                pickingYear = false
+                viewModel.setYear(it)
+            },
+            onDismiss = { pickingYear = false },
+        )
     }
 }
 

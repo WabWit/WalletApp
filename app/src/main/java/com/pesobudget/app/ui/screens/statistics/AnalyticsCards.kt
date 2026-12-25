@@ -66,7 +66,7 @@ internal fun PreviousPeriodCard(data: StatisticsUiState, formats: Formats) {
     val status = LocalStatusColors.current
     ChartCard("Compared with the previous period") {
         Text(
-            "Previous: ${formats.range(StatsMath.previousRange(data.range))}",
+            "Previous: ${formats.range(data.previousRange)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("change_previous_range"),

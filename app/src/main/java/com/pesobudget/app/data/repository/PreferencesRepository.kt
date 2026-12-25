@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.pesobudget.app.domain.model.ThemeMode
+import com.pesobudget.app.domain.period.RangeSelection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,6 +43,14 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[HISTORY_EXPANDED] = expanded }
     }
 
+    /** The period Statistics shows, kept across restarts; This month until one is chosen. */
+    val statsRange: Flow<RangeSelection> =
+        preferences.map { RangeSelection.decode(it[STATS_RANGE]) }.distinctUntilChanged()
+
+    suspend fun setStatsRange(selection: RangeSelection) {
+        store.edit { it[STATS_RANGE] = selection.encode() }
+    }
+
     suspend fun setOnboardingDone(done: Boolean) {
         store.edit { it[ONBOARDING] = done }
     }
@@ -55,5 +64,6 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val THEME = stringPreferencesKey("theme_mode")
         val DASHBOARD_COMPACT = booleanPreferencesKey("dashboard_compact")
         val HISTORY_EXPANDED = booleanPreferencesKey("history_expanded")
+        val STATS_RANGE = stringPreferencesKey("stats_range")
     }
 }

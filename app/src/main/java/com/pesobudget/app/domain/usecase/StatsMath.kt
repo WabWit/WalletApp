@@ -2,6 +2,7 @@ package com.pesobudget.app.domain.usecase
 
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.DateRange
+import com.pesobudget.app.domain.period.priorWindowOfSameLength
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
@@ -85,8 +86,7 @@ object StatsMath {
      * The window of the same length that ends the day before [range] starts. Calendar months
      * differ in length, so "this month" is compared with the same number of days before it.
      */
-    fun previousRange(range: DateRange): DateRange =
-        DateRange(range.start.minusDays(daysIn(range)), range.start)
+    fun previousRange(range: DateRange): DateRange = range.priorWindowOfSameLength()
 
     /** Income minus expense in every bucket; both trends must come from the same range. */
     fun netTrend(income: Trend, expense: Trend): Trend {

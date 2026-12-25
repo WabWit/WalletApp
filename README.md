@@ -265,6 +265,21 @@ period), *Cash flow* (net cash flow), *Income* (income by category and the incom
 active budget) and *Wallet comparison* (current balances). The date range and the wallet filter
 apply to all of them except the budgets and the balances.
 
+- **Period selector.** The chips are This week, This month, Last month, Last 3 months, This year
+  and Custom range; *More periods* opens the full list (`RangePreset`): Today, Yesterday, Last 7
+  days, Last 30 days, This/Last week, This/Last month, Last 3 months, This/Last quarter,
+  This/Last year, Choose month, Choose year and Custom range. `RangeSelection.resolve` turns a
+  selection into a `DateRange` (start inclusive, end exclusive; `startMillis` and
+  `endMillisExclusive` in the device's zone). Weeks start on Monday and quarters are calendar
+  quarters. Last 7 days and Last 30 days are rolling windows ending today, today included.
+  *Relative* presets are resolved again from today whenever the screen is built (the screen also
+  re-reads the date after midnight); *fixed* picks (Custom range, Choose month, Choose year) keep
+  the period picked, which is stored as dates (a month or year as its first day).
+- The selection is kept in DataStore (`stats_range`, written by `RangeSelection.encode`, read by
+  `decode`) and restored at start; an unreadable value is This month, which is also the first
+  launch default. The wallet filter is not remembered. `PeriodLabels` words the resolved period
+  under the chips ("Today, Dec 19", "Last 7 days (Dec 13 – Dec 19, 2026)", "December 2026",
+  "2026").
 - Every income and expense figure adds up **splits** and skips the ones hidden from statistics
   (`excludedFromStatistics = 0`). A wallet filter keeps the splits whose own wallet is chosen.
   Transfers have no splits, so they are never income or expense; their fees are reported apart.
@@ -281,7 +296,13 @@ apply to all of them except the budgets and the balances.
   income it is "—", never a division by zero. A negative rate is allowed and shown in red.
 - **Previous period** is the window of as many days as the range, ending the day before it
   starts (so "This month" is compared with the same number of days before it, not with the
-  calendar month). It is read with the same hidden-split and wallet filters. A previous window
+  calendar month), except for a **fixed pick** (a chosen month or year, or a Custom range) that is
+  exactly one whole calendar month, quarter or year: that is compared with the calendar period
+  before it (December 2026 with November 2026, Q4 with Q3, 2026 with 2025; January with the
+  December before). Relative presets and any other custom range stay length-matched. The window is
+  worked out by `RangeSelection.previousRange` and handed to `StatsRepository.observe`, which
+  falls back to `StatsMath.previousRange` (length-matched) when it is not given one. It is read
+  with the same hidden-split and wallet filters. A previous window
   with none of that type shows "No prior data"; a current window of zero against a non-zero
   previous one shows "↓ 100%"; a change under 1% shows "<1%".
 - **Budget health** counts active budgets by `BudgetProgress.level`: under 80% on track, 80% up to
