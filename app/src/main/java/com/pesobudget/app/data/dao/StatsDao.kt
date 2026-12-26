@@ -19,6 +19,11 @@ data class CategoryTotal(
 )
 
 /**
+ * Everything Statistics reads about a period. Every query takes the same filter arguments: a
+ * wallet, categories, tags and the types to include. A count of 0 means that list is not
+ * filtering, and the include flags are 1 or 0; the lists are then not looked at. A split passes
+ * only when it passes every filter that is set.
+ *
  * Everything Statistics reads about a period. Income, expenses, the category breakdown and the
  * trend add up splits, and skip the splits hidden from statistics; so a transaction with some
  * splits hidden counts only for the rest. Balance and budget queries elsewhere do not skip them.
@@ -36,20 +41,40 @@ interface StatsDao {
             INNER JOIN transactions t ON t.id = s.transactionId
             WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
               AND (:walletId IS NULL OR s.walletId = :walletId)
+              AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+              AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+                WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+              AND :includeIncome = 1
               AND s.excludedFromStatistics = 0), 0) AS income,
           COALESCE((SELECT SUM(s.amount) FROM transaction_splits s
             INNER JOIN transactions t ON t.id = s.transactionId
             WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
               AND (:walletId IS NULL OR s.walletId = :walletId)
+              AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+              AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+                WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+              AND :includeExpense = 1
               AND s.excludedFromStatistics = 0), 0) AS expense,
           COALESCE((SELECT SUM(t.feeAmount) FROM transactions t
             WHERE t.type = 'TRANSFER' AND t.dateTime >= :start AND t.dateTime < :end
+              AND :includeFees = 1
               AND (:walletId IS NULL
                 OR (t.feePayer = 'SOURCE' AND t.walletId = :walletId)
                 OR (t.feePayer = 'DESTINATION' AND t.toWalletId = :walletId))), 0) AS fees
         """,
     )
-    fun observeTotals(start: Long, end: Long, walletId: Long?): Flow<PeriodTotals>
+    fun observeTotals(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeIncome: Int,
+        includeExpense: Int,
+        includeFees: Int,
+    ): Flow<PeriodTotals>
 
     @Query(
         """
@@ -60,12 +85,25 @@ interface StatsDao {
         INNER JOIN categories c ON c.id = s.categoryId
         WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
           AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+          AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+            WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND :includeExpense = 1
           AND s.excludedFromStatistics = 0
         GROUP BY c.id
         ORDER BY total DESC, c.name
         """,
     )
-    fun observeExpenseByCategory(start: Long, end: Long, walletId: Long?): Flow<List<CategoryTotal>>
+    fun observeExpenseByCategory(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeExpense: Int,
+    ): Flow<List<CategoryTotal>>
 
     /** Income per category, over the visible income splits only; see [observeExpenseByCategory]. */
     @Query(
@@ -77,12 +115,25 @@ interface StatsDao {
         INNER JOIN categories c ON c.id = s.categoryId
         WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
           AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+          AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+            WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND :includeIncome = 1
           AND s.excludedFromStatistics = 0
         GROUP BY c.id
         ORDER BY total DESC, c.name
         """,
     )
-    fun observeIncomeByCategory(start: Long, end: Long, walletId: Long?): Flow<List<CategoryTotal>>
+    fun observeIncomeByCategory(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeIncome: Int,
+    ): Flow<List<CategoryTotal>>
 
     /** One row per visible income split, for the income trend and the summary figures. */
     @Query(
@@ -92,10 +143,23 @@ interface StatsDao {
         INNER JOIN transactions t ON t.id = s.transactionId
         WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
           AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+          AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+            WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND :includeIncome = 1
           AND s.excludedFromStatistics = 0
         """,
     )
-    fun observeIncomes(start: Long, end: Long, walletId: Long?): Flow<List<AmountRow>>
+    fun observeIncomes(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeIncome: Int,
+    ): Flow<List<AmountRow>>
 
     /** One row per visible expense split, for the trend chart. */
     @Query(
@@ -105,10 +169,23 @@ interface StatsDao {
         INNER JOIN transactions t ON t.id = s.transactionId
         WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
           AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+          AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+            WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND :includeExpense = 1
           AND s.excludedFromStatistics = 0
         """,
     )
-    fun observeExpenses(start: Long, end: Long, walletId: Long?): Flow<List<AmountRow>>
+    fun observeExpenses(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeExpense: Int,
+    ): Flow<List<AmountRow>>
 
     /** How many splits of expenses and income the queries above are skipping. */
     @Query(
@@ -118,9 +195,24 @@ interface StatsDao {
         WHERE s.excludedFromStatistics = 1
           AND t.dateTime >= :start AND t.dateTime < :end
           AND (:walletId IS NULL OR s.walletId = :walletId)
+          AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+          AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+            WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND ((t.type = 'INCOME' AND :includeIncome = 1)
+            OR (t.type = 'EXPENSE' AND :includeExpense = 1))
         """,
     )
-    fun observeHiddenSplitCount(start: Long, end: Long, walletId: Long?): Flow<Int>
+    fun observeHiddenSplitCount(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeIncome: Int,
+        includeExpense: Int,
+    ): Flow<Int>
 
     /** The transactions that have at least one split [observeHiddenSplitCount] counts. */
     @Transaction
@@ -129,10 +221,25 @@ interface StatsDao {
         SELECT * FROM transactions t
         WHERE EXISTS (SELECT 1 FROM transaction_splits s
             WHERE s.transactionId = t.id AND s.excludedFromStatistics = 1
-              AND (:walletId IS NULL OR s.walletId = :walletId))
+              AND (:walletId IS NULL OR s.walletId = :walletId)
+              AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
+              AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
+                WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+              AND ((t.type = 'INCOME' AND :includeIncome = 1)
+                OR (t.type = 'EXPENSE' AND :includeExpense = 1)))
           AND t.dateTime >= :start AND t.dateTime < :end
         ORDER BY t.dateTime DESC, t.id DESC
         """,
     )
-    fun observeHidden(start: Long, end: Long, walletId: Long?): Flow<List<TransactionWithDetails>>
+    fun observeHidden(
+        start: Long,
+        end: Long,
+        walletId: Long?,
+        categoryCount: Int,
+        categoryIds: List<Long>,
+        tagCount: Int,
+        tagIds: List<Long>,
+        includeIncome: Int,
+        includeExpense: Int,
+    ): Flow<List<TransactionWithDetails>>
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -46,7 +47,6 @@ import com.pesobudget.app.domain.usecase.SplitSummary
 import com.pesobudget.app.domain.usecase.TrendGranularity
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.DateButton
-import com.pesobudget.app.ui.components.DropdownField
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.Formats
 import com.pesobudget.app.ui.components.LoadStateContent
@@ -68,13 +68,12 @@ private val PRESETS = listOf(
     RangePreset.CUSTOM,
 )
 
-/** An entry of the wallet filter; a null id stands for all wallets. */
-private data class WalletChoice(val id: Long?, val name: String)
-
 @Composable
 fun StatisticsScreen(onEdit: (Long) -> Unit) {
-    val viewModel = appViewModel { c, handle ->
-        StatisticsViewModel(handle, c.stats, c.wallets, c.transactions, c.time, c.budgets, c.preferences)
+    val viewModel = appViewModel { c, _ ->
+        StatisticsViewModel(
+            c.stats, c.wallets, c.transactions, c.time, c.budgets, c.preferences, c.categories,
+        )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -100,9 +99,15 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (data.statFilter.isActive) {
+                    FilteredTotalCard(data, onClear = viewModel::clearFilters)
+                }
                 Filters(data, viewModel, formats) { showHidden = true }
                 StatsSection("Overview", "section_overview")
-                if (data.statistics.everythingHidden) {
+                if (data.statFilter.isActive && data.filteredSplitCount == 0) {
+                    NoMatches(onClear = viewModel::clearFilters)
+                    Summary(data, periodTotals = false)
+                } else if (data.statistics.everythingHidden) {
                     // Empty charts would look like a period with nothing recorded in it.
                     EverythingHidden { showHidden = true }
                     Summary(data, periodTotals = false)
@@ -215,21 +220,8 @@ private fun Filters(
                 modifier = Modifier.heightIn(min = 48.dp),
             )
         }
-        if (data.wallets.isNotEmpty()) {
-            val choices = listOf(WalletChoice(null, "All wallets")) + data.walletChoices.map {
-                val suffix = if (it.wallet.isArchived) " (archived)" else ""
-                WalletChoice(it.wallet.id, it.wallet.name + suffix)
-            }
-            DropdownField(
-                label = "Wallet",
-                selected = choices.find { it.id == data.selectedWallet?.wallet?.id },
-                options = choices,
-                optionText = { it.name },
-                onSelect = { viewModel.setWallet(it.id) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
     }
+    FilterBar(data, viewModel)
     if (choosing) {
         PeriodChooserDialog(
             current = data.filter.preset,
@@ -266,6 +258,20 @@ private fun Filters(
                 viewModel.setYear(it)
             },
             onDismiss = { pickingYear = false },
+        )
+    }
+}
+
+/** The filters leave no visible split in the period; charts of nothing would only mislead. */
+@Composable
+private fun NoMatches(onClear: () -> Unit) {
+    Card(Modifier.fillMaxWidth().testTag("filters_empty")) {
+        EmptyState(
+            icon = Icons.Outlined.FilterAltOff,
+            title = "No splits match these filters",
+            message = "Nothing in this period passes every filter you have set.",
+            actionLabel = "Clear filters",
+            onAction = onClear,
         )
     }
 }
@@ -477,7 +483,7 @@ private fun Balances(data: StatisticsUiState) {
         val wallets = data.comparison
         if (wallets.isEmpty()) {
             ChartEmpty(
-                if (data.selectedWallet?.wallet?.isArchived == true) {
+                if (data.wallets.isNotEmpty()) {
                     "Archived wallets are not compared."
                 } else {
                     "Add a wallet to compare balances."

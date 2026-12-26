@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.pesobudget.app.domain.model.StatisticsFilter
 import com.pesobudget.app.domain.model.ThemeMode
 import com.pesobudget.app.domain.period.RangeSelection
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +52,16 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[STATS_RANGE] = selection.encode() }
     }
 
+    /** What Statistics is narrowed to, kept across restarts; nothing until one is chosen. */
+    val statsFilter: Flow<StatisticsFilter> =
+        preferences.map { StatisticsFilter.decode(it[STATS_FILTER]) }.distinctUntilChanged()
+
+    suspend fun setStatsFilter(filter: StatisticsFilter) {
+        store.edit {
+            if (filter.isActive) it[STATS_FILTER] = filter.encode() else it.remove(STATS_FILTER)
+        }
+    }
+
     suspend fun setOnboardingDone(done: Boolean) {
         store.edit { it[ONBOARDING] = done }
     }
@@ -65,5 +76,6 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val DASHBOARD_COMPACT = booleanPreferencesKey("dashboard_compact")
         val HISTORY_EXPANDED = booleanPreferencesKey("history_expanded")
         val STATS_RANGE = stringPreferencesKey("stats_range")
+        val STATS_FILTER = stringPreferencesKey("stats_filter")
     }
 }
