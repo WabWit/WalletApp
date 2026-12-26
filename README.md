@@ -262,8 +262,8 @@ The Statistics tab reads transactions and changes nothing. It has six sections: 
 (totals, chips for income and for expenses, the savings rate and the comparison with the previous
 period), *Cash flow* (net cash flow), *Income* (income by category and the income trend),
 *Expense* (expenses by category and the spending trend), *Budgets* (budget health, only with an
-active budget) and *Wallet comparison* (current balances). The date range and the wallet filter
-apply to all of them except the budgets and the balances.
+active budget) and *Wallet comparison* (current balances). The date range and the filters (wallet,
+category, tag, type) apply to all of them except the budgets and the balances.
 
 - **Period selector.** The chips are This week, This month, Last month, Last 3 months, This year
   and Custom range; *More periods* opens the full list (`RangePreset`): Today, Yesterday, Last 7
@@ -277,7 +277,7 @@ apply to all of them except the budgets and the balances.
   the period picked, which is stored as dates (a month or year as its first day).
 - The selection is kept in DataStore (`stats_range`, written by `RangeSelection.encode`, read by
   `decode`) and restored at start; an unreadable value is This month, which is also the first
-  launch default. The wallet filter is not remembered. `PeriodLabels` words the resolved period
+  launch default. `PeriodLabels` words the resolved period
   under the chips ("Today, Dec 19", "Last 7 days (Dec 13 – Dec 19, 2026)", "December 2026",
   "2026").
 - Every income and expense figure adds up **splits** and skips the ones hidden from statistics
@@ -302,9 +302,23 @@ apply to all of them except the budgets and the balances.
   December before). Relative presets and any other custom range stay length-matched. The window is
   worked out by `RangeSelection.previousRange` and handed to `StatsRepository.observe`, which
   falls back to `StatsMath.previousRange` (length-matched) when it is not given one. It is read
-  with the same hidden-split and wallet filters. A previous window
+  with the same hidden-split and statistics filters. A previous window
   with none of that type shows "No prior data"; a current window of zero against a non-zero
   previous one shows "↓ 100%"; a change under 1% shows "<1%".
+- **Filters** (`StatisticsFilter`): a wallet, a set of categories, a set of tags and a type (All,
+  Income only, Expense only). Empty sets and All mean no restriction; the filter is *active* when any
+  of them restricts. A split counts only when it passes every one (AND): its own wallet, its
+  category in the set, **any** of its tags in the set, and its type allowed. Every `StatsDao` query
+  takes the same arguments, so totals, both donuts, both trends, net cash flow (and so the savings
+  rate), the previous window and the hidden count all follow them; the previous window is read with
+  the same filter. Transfer fees have no category, tag or type, so they are added to the totals only
+  while no category, tag or type filter is set. The filter is stored in DataStore as one string
+  (`stats_filter`, e.g. `w=3;c=1,2;t=4;type=INCOME_ONLY`, written by `StatisticsFilter.encode`,
+  an unreadable value is no filter) and ids that no longer exist are dropped when it is used.
+  Budget health and the wallet comparison (balances) ignore every filter, the wallet one too. While
+  a filter is active a *Filtered total* card (income, expense, net, matching and hidden counts)
+  tops the screen, and when no visible split passes, "No splits match these filters" replaces the
+  charts. History has its own filters and is not touched.
 - **Budget health** counts active budgets by `BudgetProgress.level`: under 80% on track, 80% up to
   100% warning, 100% or more over. Each budget is read in its own current period, not the chosen
   range, and, as everywhere in budgets, hidden expenses still count. The chips only show the

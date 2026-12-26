@@ -123,10 +123,10 @@ class DatabaseTest {
         db.rawTransaction(INCOME, a, 1_000, categoryId = any)
         db.rawTransaction(EXPENSE, b, 250, categoryId = any)
         val stats = db.statsDao()
-        assertEquals(PeriodTotals(1_000, 250, 43), stats.observeTotals(0, 1, null).first())
-        assertEquals(PeriodTotals(1_000, 0, 3), stats.observeTotals(0, 1, a).first())
-        assertEquals(PeriodTotals(0, 250, 40), stats.observeTotals(0, 1, b).first())
-        assertEquals(PeriodTotals(0, 0, 0), stats.observeTotals(5, 6, null).first())
+        assertEquals(PeriodTotals(1_000, 250, 43), stats.observeTotals(0, 1, null, 0, emptyList(), 0, emptyList(), 1, 1, 1).first())
+        assertEquals(PeriodTotals(1_000, 0, 3), stats.observeTotals(0, 1, a, 0, emptyList(), 0, emptyList(), 1, 1, 1).first())
+        assertEquals(PeriodTotals(0, 250, 40), stats.observeTotals(0, 1, b, 0, emptyList(), 0, emptyList(), 1, 1, 1).first())
+        assertEquals(PeriodTotals(0, 0, 0), stats.observeTotals(5, 6, null, 0, emptyList(), 0, emptyList(), 1, 1, 1).first())
     }
 
     @Test

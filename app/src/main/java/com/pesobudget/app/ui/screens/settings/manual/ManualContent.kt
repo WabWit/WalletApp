@@ -340,9 +340,27 @@ object ManualContent {
                     "number of days just before it.",
             )
             bullet(
-                "The Wallet filter counts only the splits in the wallet you pick: choosing " +
-                    "Bank shows the splits whose wallet is Bank, not every transaction that " +
-                    "touched it.",
+                "Filters sit below the period: Wallet, Category, Tag and Type. Wallet keeps only " +
+                    "the splits in the wallet you pick: choosing Bank shows the splits whose " +
+                    "wallet is Bank, not every transaction that touched it. Category and Tag " +
+                    "let you tick several; a split passes when it has any ticked tag. Type " +
+                    "shows only income or only expenses.",
+            )
+            bullet(
+                "Filters combine: a split is counted only when it passes every filter you set, " +
+                    "so Bank + Food + lunch means food paid from the bank with the lunch tag. " +
+                    "Each filter you set shows as a chip with a cross to take it off, and Clear " +
+                    "filters removes them all. The filters are remembered when you close the app.",
+            )
+            bullet(
+                "While any filter is on, a Filtered total card at the top shows the income, " +
+                    "expense and net of what passes, how many splits that is, and how many " +
+                    "matching splits are hidden from statistics. Every figure and chart below " +
+                    "follows the filters, including the comparison with the previous period and " +
+                    "the N hidden count. If nothing passes, you are told so instead of seeing " +
+                    "empty charts. Budgets and the wallet balance comparison are never filtered. " +
+                    "Transfer fees are counted only when no category, tag or type filter is set, " +
+                    "because a fee has none of those.",
             )
             bullet("The N hidden chip lists what is left out and lets you bring it back.")
             sub("Overview")
