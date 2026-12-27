@@ -305,15 +305,26 @@ category, tag, type) apply to all of them except the budgets and the balances.
   with the same hidden-split and statistics filters. A previous window
   with none of that type shows "No prior data"; a current window of zero against a non-zero
   previous one shows "↓ 100%"; a change under 1% shows "<1%".
-- **Filters** (`StatisticsFilter`): a wallet, a set of categories, a set of tags and a type (All,
+- **One filter model** (`TransactionFilter`) is shared by History and Statistics: search text,
+  types, wallets, categories, tags, an amount range, a `FilterDateRange` (any time, a preset, a
+  custom pair of days, or an anchor transaction until now or a pinned end) and History's hidden
+  flag. `isActive` and `effectiveRange(now, zone, firstDayOfWeek, anchorLookup)` live on it, and
+  `buildFilterQuery(filter, ignoreDateRange)` (`FilterQuery.kt`) turns it into the SQL of both
+  tabs: whole transactions (History grouped), one split at a time (History expanded and every
+  Statistics query, `StatsQuery`) and transfers. Each tab keeps its own copy in DataStore
+  (`history_filter`, `stats_filter`), so narrowing one never narrows the other; a value saved by
+  the older Statistics code (a filter line plus a separate `stats_range`) is read as before and
+  rewritten in the new form. `FilterChipsRow` is the shared chips composable (Statistics shows all
+  of it; History keeps its Filters sheet for the same filters).
+- **Filters** (`TransactionFilter`, in Statistics): a wallet, a set of categories, a set of tags and a type (All,
   Income only, Expense only). Empty sets and All mean no restriction; the filter is *active* when any
   of them restricts. A split counts only when it passes every one (AND): its own wallet, its
   category in the set, **any** of its tags in the set, and its type allowed. Every `StatsDao` query
-  takes the same arguments, so totals, both donuts, both trends, net cash flow (and so the savings
+  is built from the same filter by `StatsQuery`, so totals, both donuts, both trends, net cash flow (and so the savings
   rate), the previous window and the hidden count all follow them; the previous window is read with
   the same filter. Transfer fees have no category, tag or type, so they are added to the totals only
   while no category, tag or type filter is set. The filter is stored in DataStore as one string
-  (`stats_filter`, e.g. `w=3;c=1,2;t=4;type=INCOME_ONLY`, written by `StatisticsFilter.encode`,
+  (`stats_filter`, e.g. `w=3;c=1,2;t=4;ty=INCOME;r=THIS_WEEK`, written by `TransactionFilter.encode`,
   an unreadable value is no filter) and ids that no longer exist are dropped when it is used.
   The filter also holds **search text**, an **amount range** and an **anchor transaction**.
   Search is History's: `TransactionQuery.likePattern` / `amountDigits`, a `LIKE ... ESCAPE` on the
@@ -333,7 +344,7 @@ category, tag, type) apply to all of them except the budgets and the balances.
   Budget health and the wallet comparison (balances) ignore every filter, the wallet one too. While
   a filter is active a *Filtered total* card (income, expense, net, matching and hidden counts)
   tops the screen, and when no visible split passes, "No splits match these filters" replaces the
-  charts. History has its own filters and is not touched.
+  charts. History has its own saved filter (`history_filter`) and is not narrowed by it.
 - **Budget health** counts active budgets by `BudgetProgress.level`: under 80% on track, 80% up to
   100% warning, 100% or more over. Each budget is read in its own current period, not the chosen
   range, and, as everywhere in budgets, hidden expenses still count. The chips only show the

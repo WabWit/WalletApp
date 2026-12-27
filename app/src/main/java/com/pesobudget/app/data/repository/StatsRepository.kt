@@ -3,10 +3,12 @@ package com.pesobudget.app.data.repository
 import com.pesobudget.app.data.dao.CategoryTotal
 import com.pesobudget.app.data.dao.PeriodTotals
 import com.pesobudget.app.data.dao.SplitCounts
-import com.pesobudget.app.data.dao.TransactionQuery
+import com.pesobudget.app.data.dao.StatsQuery
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.TransactionWithDetails
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.EffectiveRange
+import com.pesobudget.app.domain.model.TransactionFilter
+import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.StatsWindow
 import com.pesobudget.app.domain.usecase.SplitSummary
@@ -63,35 +65,13 @@ data class Statistics(
 class StatsRepository(private val db: AppDatabase) {
     private val dao = db.statsDao()
 
-    /** The filter as the queries take it. */
-    private class Args(filter: StatisticsFilter) {
-        val walletId = filter.walletId
-        val categoryCount = filter.categoryIds.size
-        val categoryIds = filter.categoryIds.toList()
-        val tagCount = filter.tagIds.size
-        val tagIds = filter.tagIds.toList()
-        val includeIncome = if (filter.includesIncome) 1 else 0
-        val includeExpense = if (filter.includesExpense) 1 else 0
-        val includeFees = if (filter.includesFees) 1 else 0
-
-        /** History's search: the text anywhere in a field, ignoring case (for English letters). */
-        val pattern = filter.searchText.takeIf { it.isNotEmpty() }
-            ?.let(TransactionQuery::likePattern).orEmpty()
-
-        /** What the search text reads as an amount, if it does; the amount is searched as text. */
-        val digits = filter.searchText.takeIf { it.isNotEmpty() }
-            ?.let(TransactionQuery::amountDigits).orEmpty()
-        val min = filter.amountMin
-        val max = filter.amountMax
-    }
-
     /** Statistics for one wallet, or every wallet when [walletId] is null. */
     fun observe(
         range: DateRange,
         zone: ZoneId,
         walletId: Long?,
         previous: DateRange = StatsMath.previousRange(range),
-    ): Flow<Statistics> = observe(range, zone, StatisticsFilter(walletId = walletId), previous)
+    ): Flow<Statistics> = observe(range, zone, TransactionFilter().withWallet(walletId), previous)
 
     /**
      * Statistics for [range], narrowed by [filter]. [previous] is the window
@@ -101,26 +81,22 @@ class StatsRepository(private val db: AppDatabase) {
     fun observe(
         range: DateRange,
         zone: ZoneId,
-        filter: StatisticsFilter,
+        filter: TransactionFilter,
         previous: DateRange = StatsMath.previousRange(range),
     ): Flow<Statistics> = observe(StatsWindow.ofDays(range, previous, zone), zone, filter)
 
-    /** Statistics for [window], narrowed by [filter]; the filter applies to both its stretches. */
-    fun observe(window: StatsWindow, zone: ZoneId, filter: StatisticsFilter): Flow<Statistics> {
+    /**
+     * Statistics for [window], narrowed by [filter]; the filter applies to both its stretches.
+     * The window sets the dates: the filter's own date range is not read here.
+     */
+    fun observe(window: StatsWindow, zone: ZoneId, filter: TransactionFilter): Flow<Statistics> {
         val range = window.range
-        val start = window.startMillis
-        val end = window.endMillisExclusive
-        val a = Args(filter)
+        val current = EffectiveRange(window.startMillis, window.endMillisExclusive)
+        val previous = EffectiveRange(window.previousStartMillis, window.previousEndMillisExclusive)
         val spending = combine(
-            totals(start, end, a),
-            dao.observeExpenseByCategory(
-                start, end, a.walletId, a.categoryCount, a.categoryIds, a.tagCount, a.tagIds,
-                a.pattern, a.digits, a.min, a.max, a.includeExpense,
-            ),
-            dao.observeExpenses(
-                start, end, a.walletId, a.categoryCount, a.categoryIds, a.tagCount, a.tagIds,
-                a.pattern, a.digits, a.min, a.max, a.includeExpense,
-            ),
+            dao.observeTotals(StatsQuery.totals(filter, current)),
+            dao.observeCategoryTotals(StatsQuery.categoryTotals(filter, current, TransactionType.EXPENSE)),
+            dao.observeAmounts(StatsQuery.amounts(filter, current, TransactionType.EXPENSE)),
             hiddenSplitCount(window, filter),
         ) { totals, categories, expenses, hidden ->
             val amounts = expenses.map { TimedAmount(it.dateTime, it.type, it.amount) }
@@ -131,22 +107,14 @@ class StatsRepository(private val db: AppDatabase) {
             )
         }
         val everything = combine(
-            dao.observeTotals(
-                start, end, null, 0, emptyList(), 0, emptyList(), "", "", null, null, 1, 1, 1,
-            ),
-            dao.observeSplitCounts(start, end),
+            dao.observeTotals(StatsQuery.totals(TransactionFilter(), current)),
+            dao.observeSplitCounts(window.startMillis, window.endMillisExclusive),
         ) { totals, counts -> totals to counts }
         return combine(
             spending,
-            dao.observeIncomeByCategory(
-                start, end, a.walletId, a.categoryCount, a.categoryIds, a.tagCount, a.tagIds,
-                a.pattern, a.digits, a.min, a.max, a.includeIncome,
-            ),
-            dao.observeIncomes(
-                start, end, a.walletId, a.categoryCount, a.categoryIds, a.tagCount, a.tagIds,
-                a.pattern, a.digits, a.min, a.max, a.includeIncome,
-            ),
-            totals(window.previousStartMillis, window.previousEndMillisExclusive, a),
+            dao.observeCategoryTotals(StatsQuery.categoryTotals(filter, current, TransactionType.INCOME)),
+            dao.observeAmounts(StatsQuery.amounts(filter, current, TransactionType.INCOME)),
+            dao.observeTotals(StatsQuery.totals(filter, previous)),
             everything,
         ) { stats, incomeCategories, incomes, previousTotals, (all, counts) ->
             val amounts = incomes.map { TimedAmount(it.dateTime, it.type, it.amount) }
@@ -172,29 +140,21 @@ class StatsRepository(private val db: AppDatabase) {
         count = counts.total - (incomeSummary.count + stats.expenseSummary.count),
     )
 
-    private fun totals(start: Long, end: Long, a: Args): Flow<PeriodTotals> =
-        dao.observeTotals(
-            start, end, a.walletId, a.categoryCount, a.categoryIds, a.tagCount, a.tagIds,
-            a.pattern, a.digits, a.min, a.max, a.includeIncome, a.includeExpense, a.includeFees,
-        )
-
     /** How many splits in the range and wallet are hidden from statistics. */
     fun hiddenSplitCount(range: DateRange, zone: ZoneId, walletId: Long?): Flow<Int> =
-        hiddenSplitCount(range, zone, StatisticsFilter(walletId = walletId))
+        hiddenSplitCount(range, zone, TransactionFilter().withWallet(walletId))
 
     /** How many splits that pass [filter] in the range are hidden from statistics. */
-    fun hiddenSplitCount(range: DateRange, zone: ZoneId, filter: StatisticsFilter): Flow<Int> =
+    fun hiddenSplitCount(range: DateRange, zone: ZoneId, filter: TransactionFilter): Flow<Int> =
         hiddenSplitCount(StatsWindow.ofDays(range, StatsMath.previousRange(range), zone), filter)
 
     /** How many splits that pass [filter] in [window] are hidden from statistics. */
-    fun hiddenSplitCount(window: StatsWindow, filter: StatisticsFilter): Flow<Int> {
-        val a = Args(filter)
-        return dao.observeHiddenSplitCount(
-            window.startMillis, window.endMillisExclusive, a.walletId, a.categoryCount,
-            a.categoryIds, a.tagCount, a.tagIds, a.pattern, a.digits, a.min, a.max,
-            a.includeIncome, a.includeExpense,
+    fun hiddenSplitCount(window: StatsWindow, filter: TransactionFilter): Flow<Int> =
+        dao.observeHiddenSplitCount(
+            StatsQuery.hiddenCount(
+                filter, EffectiveRange(window.startMillis, window.endMillisExclusive),
+            ),
         )
-    }
 
     /** The transactions with a hidden split, newest first. */
     fun hidden(
@@ -202,23 +162,19 @@ class StatsRepository(private val db: AppDatabase) {
         zone: ZoneId,
         walletId: Long?,
     ): Flow<List<TransactionWithDetails>> =
-        hidden(range, zone, StatisticsFilter(walletId = walletId))
+        hidden(range, zone, TransactionFilter().withWallet(walletId))
 
     /** The transactions with a hidden split that passes [filter], newest first. */
     fun hidden(
         range: DateRange,
         zone: ZoneId,
-        filter: StatisticsFilter,
+        filter: TransactionFilter,
     ): Flow<List<TransactionWithDetails>> =
         hidden(StatsWindow.ofDays(range, StatsMath.previousRange(range), zone), filter)
 
     /** The transactions with a hidden split that passes [filter] in [window], newest first. */
-    fun hidden(window: StatsWindow, filter: StatisticsFilter): Flow<List<TransactionWithDetails>> {
-        val a = Args(filter)
-        return dao.observeHidden(
-            window.startMillis, window.endMillisExclusive, a.walletId, a.categoryCount,
-            a.categoryIds, a.tagCount, a.tagIds, a.pattern, a.digits, a.min, a.max,
-            a.includeIncome, a.includeExpense,
+    fun hidden(window: StatsWindow, filter: TransactionFilter): Flow<List<TransactionWithDetails>> =
+        dao.observeHidden(
+            StatsQuery.hidden(filter, EffectiveRange(window.startMillis, window.endMillisExclusive)),
         )
-    }
 }

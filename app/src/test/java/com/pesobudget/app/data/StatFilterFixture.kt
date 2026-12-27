@@ -1,10 +1,11 @@
 package com.pesobudget.app.data
 
+import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.data.repository.Statistics
 import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.SplitDraft
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.model.WalletType
@@ -86,10 +87,10 @@ class StatFilterFixture(val repo: TestRepositories) {
         ),
     )
 
-    suspend fun statistics(filter: StatisticsFilter = StatisticsFilter()): Statistics =
+    suspend fun statistics(filter: TransactionFilter = statisticsFilter()): Statistics =
         stats.observe(november, repo.zone, filter, october).first()
 
-    suspend fun statistics(window: StatsWindow, filter: StatisticsFilter = StatisticsFilter()): Statistics =
+    suspend fun statistics(window: StatsWindow, filter: TransactionFilter = statisticsFilter()): Statistics =
         stats.observe(window, repo.zone, filter).first()
 
     fun day(d: Int): LocalDate = LocalDate.of(2026, 11, d)

@@ -1,5 +1,7 @@
 package com.pesobudget.app.ui.screens.statistics
 
+import com.pesobudget.app.ui.components.filters.FilterChipsRow
+import com.pesobudget.app.ui.components.filters.FilterChoices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -104,7 +106,7 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                 }
                 Filters(data, viewModel, formats) { showHidden = true }
                 StatsSection("Overview", "section_overview")
-                if (data.statFilter.isActive && data.filteredSplitCount == 0) {
+                if (data.statFilter.isActiveBesidesPeriod && data.filteredSplitCount == 0) {
                     NoMatches(onClear = viewModel::clearFilters)
                     Summary(data, periodTotals = false)
                 } else if (data.statistics.everythingHidden) {
@@ -232,7 +234,20 @@ private fun Filters(
             )
         }
     }
-    FilterBar(data, viewModel, formats)
+    FilterChipsRow(
+        filter = data.statFilter,
+        onChange = viewModel::edit,
+        choices = FilterChoices(data.walletChoices.map { it.wallet }, data.categories),
+        formats = formats,
+        showAnchor = true,
+        showSearch = true,
+        showAmountRange = true,
+        hasActiveFilter = data.hasActiveFilter,
+        onClear = viewModel::clearFilters,
+        anchorLabel = data.anchor?.label,
+        anchorRows = viewModel.pickerRows,
+        onAnchorSearch = viewModel::searchPicker,
+    )
     if (choosing) {
         PeriodChooserDialog(
             current = data.filter.preset,

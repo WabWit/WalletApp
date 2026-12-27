@@ -1,12 +1,15 @@
 package com.pesobudget.app.data.repository
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.FilterDateRange
+import com.pesobudget.app.domain.model.STATS_DEFAULT_RANGE
+import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.ThemeMode
 import com.pesobudget.app.domain.period.RangeSelection
 import kotlinx.coroutines.flow.Flow
@@ -44,21 +47,58 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[HISTORY_EXPANDED] = expanded }
     }
 
-    /** The period Statistics shows, kept across restarts; This month until one is chosen. */
-    val statsRange: Flow<RangeSelection> =
-        preferences.map { RangeSelection.decode(it[STATS_RANGE]) }.distinctUntilChanged()
+    /**
+     * What History is narrowed to, search text and date range included, kept across restarts;
+     * nothing, any time, until one is chosen. Independent of [statsFilter].
+     */
+    val historyFilter: Flow<TransactionFilter> =
+        preferences.map { TransactionFilter.decode(it[HISTORY_FILTER]) }.distinctUntilChanged()
 
-    suspend fun setStatsRange(selection: RangeSelection) {
-        store.edit { it[STATS_RANGE] = selection.encode() }
+    suspend fun setHistoryFilter(filter: TransactionFilter) {
+        store.edit {
+            if (filter.isActive) it[HISTORY_FILTER] = filter.encode() else it.remove(HISTORY_FILTER)
+        }
     }
 
-    /** What Statistics is narrowed to, kept across restarts; nothing until one is chosen. */
-    val statsFilter: Flow<StatisticsFilter> =
-        preferences.map { StatisticsFilter.decode(it[STATS_FILTER]) }.distinctUntilChanged()
+    /**
+     * What Statistics is narrowed to, its period included, kept across restarts; This month and
+     * no filter until one is chosen. Independent of [historyFilter]. A value saved before the
+     * two were one (a filter line without a period, and the period under its own key) is read
+     * as the period and filter it was, and written in the new form the next time it is set.
+     */
+    val statsFilter: Flow<TransactionFilter> =
+        preferences.map { readStats(it) }.distinctUntilChanged()
 
-    suspend fun setStatsFilter(filter: StatisticsFilter) {
+    private fun readStats(stored: Preferences): TransactionFilter {
+        val text = stored[STATS_FILTER]
+        val legacyRange = stored[STATS_RANGE]?.let { FilterDateRange.of(RangeSelection.decode(it)) }
+        val hasRange = text?.split(';')?.any { it.startsWith("r=") } == true
+        val default = if (hasRange) STATS_DEFAULT_RANGE else legacyRange ?: STATS_DEFAULT_RANGE
+        return TransactionFilter.decode(text, default)
+    }
+
+    suspend fun setStatsFilter(filter: TransactionFilter) {
+        store.edit { writeStats(it, filter) }
+    }
+
+    private fun writeStats(stored: MutablePreferences, filter: TransactionFilter) {
+        if (filter.isActiveAgainst(STATS_DEFAULT_RANGE)) {
+            stored[STATS_FILTER] = filter.encode(STATS_DEFAULT_RANGE)
+        } else {
+            stored.remove(STATS_FILTER)
+        }
+        // The period lives in the filter now.
+        stored.remove(STATS_RANGE)
+    }
+
+    /** The period Statistics shows, which is part of [statsFilter]; This month until one is chosen. */
+    val statsRange: Flow<RangeSelection> =
+        statsFilter.map { it.dateRange.selection() ?: RangeSelection.DEFAULT }.distinctUntilChanged()
+
+    /** Changes the period only; an anchor, if one is set, stays in force over it. */
+    suspend fun setStatsRange(selection: RangeSelection) {
         store.edit {
-            if (filter.isActive) it[STATS_FILTER] = filter.encode() else it.remove(STATS_FILTER)
+            writeStats(it, readStats(it).withRange(FilterDateRange.of(selection)))
         }
     }
 
@@ -77,5 +117,6 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val HISTORY_EXPANDED = booleanPreferencesKey("history_expanded")
         val STATS_RANGE = stringPreferencesKey("stats_range")
         val STATS_FILTER = stringPreferencesKey("stats_filter")
+        val HISTORY_FILTER = stringPreferencesKey("history_filter")
     }
 }

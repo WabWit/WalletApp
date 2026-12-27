@@ -6,6 +6,9 @@ import com.pesobudget.app.data.TestData.ledgerEntries
 import com.pesobudget.app.data.TestData.rawTransaction
 import com.pesobudget.app.data.TestData.wallet
 import com.pesobudget.app.data.dao.PeriodTotals
+import com.pesobudget.app.data.dao.StatsQuery
+import com.pesobudget.app.domain.model.EffectiveRange
+import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.data.dao.derivedBalance
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.AttachmentEntity
@@ -123,10 +126,10 @@ class DatabaseTest {
         db.rawTransaction(INCOME, a, 1_000, categoryId = any)
         db.rawTransaction(EXPENSE, b, 250, categoryId = any)
         val stats = db.statsDao()
-        assertEquals(PeriodTotals(1_000, 250, 43), stats.observeTotals(0, 1, null, 0, emptyList(), 0, emptyList(), "", "", null, null, 1, 1, 1).first())
-        assertEquals(PeriodTotals(1_000, 0, 3), stats.observeTotals(0, 1, a, 0, emptyList(), 0, emptyList(), "", "", null, null, 1, 1, 1).first())
-        assertEquals(PeriodTotals(0, 250, 40), stats.observeTotals(0, 1, b, 0, emptyList(), 0, emptyList(), "", "", null, null, 1, 1, 1).first())
-        assertEquals(PeriodTotals(0, 0, 0), stats.observeTotals(5, 6, null, 0, emptyList(), 0, emptyList(), "", "", null, null, 1, 1, 1).first())
+        assertEquals(PeriodTotals(1_000, 250, 43), stats.observeTotals(StatsQuery.totals(TransactionFilter(), EffectiveRange(0, 1))).first())
+        assertEquals(PeriodTotals(1_000, 0, 3), stats.observeTotals(StatsQuery.totals(TransactionFilter().withWallet(a), EffectiveRange(0, 1))).first())
+        assertEquals(PeriodTotals(0, 250, 40), stats.observeTotals(StatsQuery.totals(TransactionFilter().withWallet(b), EffectiveRange(0, 1))).first())
+        assertEquals(PeriodTotals(0, 0, 0), stats.observeTotals(StatsQuery.totals(TransactionFilter(), EffectiveRange(5, 6))).first())
     }
 
     @Test

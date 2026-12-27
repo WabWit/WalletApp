@@ -1,7 +1,7 @@
 package com.pesobudget.app.data.dao
 
 import androidx.sqlite.db.SimpleSQLiteQuery
-import com.pesobudget.app.domain.model.HiddenFilter
+import com.pesobudget.app.domain.model.EffectiveRange
 import com.pesobudget.app.domain.model.TransactionFilter
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -84,131 +84,14 @@ object ExpandedQuery {
         today: LocalDate,
         zone: ZoneId,
         firstDayOfWeek: DayOfWeek,
-    ): Pair<Long, Long>? = filter.range?.resolve(today, firstDayOfWeek)?.let {
-        it.startMillis(zone) to it.endMillisExclusive(zone)
-    }
+    ): EffectiveRange? = FilterQuery.rangeOf(filter, today, zone, firstDayOfWeek)
 
-    private fun marks(count: Int) = List(count) { "?" }.joinToString(",")
+    private fun splitPart(filter: TransactionFilter, window: EffectiveRange?): Part =
+        buildFilterQuery(filter, range = window).split.asPart()
 
-    private fun splitPart(filter: TransactionFilter, window: Pair<Long, Long>?): Part {
-        val clauses = mutableListOf<String>()
-        val args = mutableListOf<Any>()
+    private fun transferPart(filter: TransactionFilter, window: EffectiveRange?): Part =
+        buildFilterQuery(filter, range = window).transfer.asPart()
 
-        if (filter.types.isNotEmpty()) {
-            clauses += "t.type IN (${marks(filter.types.size)})"
-            args.addAll(filter.types.map { it.name })
-        }
-        if (filter.walletIds.isNotEmpty()) {
-            clauses += "s.walletId IN (${marks(filter.walletIds.size)})"
-            args.addAll(filter.walletIds)
-        }
-        if (filter.categoryIds.isNotEmpty()) {
-            clauses += "s.categoryId IN (${marks(filter.categoryIds.size)})"
-            args.addAll(filter.categoryIds)
-        }
-        if (filter.tagIds.isNotEmpty()) {
-            clauses += "EXISTS (SELECT 1 FROM split_tag_cross_ref x " +
-                "WHERE x.splitId = s.id AND x.tagId IN (${marks(filter.tagIds.size)}))"
-            args.addAll(filter.tagIds)
-        }
-        window?.let { (start, end) ->
-            clauses += "t.dateTime >= ? AND t.dateTime < ?"
-            args.add(start)
-            args.add(end)
-        }
-        filter.minAmount?.let {
-            clauses += "s.amount >= ?"
-            args.add(it)
-        }
-        filter.maxAmount?.let {
-            clauses += "s.amount <= ?"
-            args.add(it)
-        }
-        when (filter.hidden) {
-            HiddenFilter.ANY -> Unit
-            HiddenFilter.ONLY_HIDDEN -> clauses += "s.excludedFromStatistics = 1"
-            HiddenFilter.ONLY_SHOWN -> clauses += "s.excludedFromStatistics = 0"
-        }
-
-        val text = filter.query.trim()
-        if (text.isNotEmpty()) {
-            val pattern = "%${TransactionQuery.escapeLike(text)}%"
-            val any = mutableListOf(
-                "t.note LIKE ? ESCAPE '\\'",
-                "s.note LIKE ? ESCAPE '\\'",
-                "EXISTS (SELECT 1 FROM categories c WHERE c.id = s.categoryId " +
-                    "AND c.name LIKE ? ESCAPE '\\')",
-                "EXISTS (SELECT 1 FROM split_tag_cross_ref x " +
-                    "INNER JOIN tags g ON g.id = x.tagId " +
-                    "WHERE x.splitId = s.id AND g.name LIKE ? ESCAPE '\\')",
-                "EXISTS (SELECT 1 FROM wallets w WHERE w.id = s.walletId " +
-                    "AND w.name LIKE ? ESCAPE '\\')",
-            )
-            repeat(any.size) { args.add(pattern) }
-            amountDigits(text)?.let {
-                any += "printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE ?"
-                args.add("%$it%")
-            }
-            clauses += any.joinToString(" OR ", "(", ")")
-        }
-        return Part(clauses.ifEmpty { listOf("1 = 1") }.joinToString(" AND "), args)
-    }
-
-    private fun transferPart(filter: TransactionFilter, window: Pair<Long, Long>?): Part {
-        val clauses = mutableListOf<String>()
-        val args = mutableListOf<Any>()
-
-        // Categories, tags and the hide flag belong to splits, which a transfer does not have.
-        if (filter.categoryIds.isNotEmpty() || filter.tagIds.isNotEmpty() ||
-            filter.hidden == HiddenFilter.ONLY_HIDDEN
-        ) {
-            clauses += "1 = 0"
-        }
-        if (filter.types.isNotEmpty()) {
-            clauses += "t.type IN (${marks(filter.types.size)})"
-            args.addAll(filter.types.map { it.name })
-        }
-        if (filter.walletIds.isNotEmpty()) {
-            val list = marks(filter.walletIds.size)
-            clauses += "(t.walletId IN ($list) OR t.toWalletId IN ($list))"
-            repeat(2) { args.addAll(filter.walletIds) }
-        }
-        window?.let { (start, end) ->
-            clauses += "t.dateTime >= ? AND t.dateTime < ?"
-            args.add(start)
-            args.add(end)
-        }
-        filter.minAmount?.let {
-            clauses += "t.amount >= ?"
-            args.add(it)
-        }
-        filter.maxAmount?.let {
-            clauses += "t.amount <= ?"
-            args.add(it)
-        }
-
-        val text = filter.query.trim()
-        if (text.isNotEmpty()) {
-            val pattern = "%${TransactionQuery.escapeLike(text)}%"
-            val any = mutableListOf(
-                "t.note LIKE ? ESCAPE '\\'",
-                "EXISTS (SELECT 1 FROM wallets w WHERE (w.id = t.walletId OR w.id = t.toWalletId) " +
-                    "AND w.name LIKE ? ESCAPE '\\')",
-            )
-            repeat(any.size) { args.add(pattern) }
-            amountDigits(text)?.let {
-                any += "printf('%d.%02d', t.amount / 100, t.amount % 100) LIKE ?"
-                args.add("%$it%")
-            }
-            clauses += any.joinToString(" OR ", "(", ")")
-        }
-        return Part(clauses.ifEmpty { listOf("1 = 1") }.joinToString(" AND "), args)
-    }
-
-    /** "₱1,234.5" searches amounts as the plain text 1234.5; null when the text is no amount. */
-    private fun amountDigits(text: String): String? {
-        val digits = text.replace("₱", "").replace(",", "").replace(" ", "")
-            .removePrefix("-").removePrefix("+")
-        return digits.takeIf { TransactionQuery.AMOUNT_TEXT.matches(it) }
-    }
+    /** An empty condition stands for "everything". */
+    private fun SqlPart.asPart() = Part(sql.ifEmpty { "1 = 1" }, args)
 }

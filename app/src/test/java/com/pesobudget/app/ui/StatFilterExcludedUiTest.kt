@@ -1,5 +1,6 @@
 package com.pesobudget.app.ui
 
+import com.pesobudget.app.domain.model.TransactionFilter
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -10,7 +11,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.pesobudget.app.MainActivity
 import com.pesobudget.app.domain.model.CategoryType
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
@@ -52,8 +53,12 @@ class StatFilterExcludedUiTest {
         UiData.expense(wallet, rent, 5_000, "Landlord")
     }
 
-    private fun setFilter(filter: StatisticsFilter) =
-        runBlocking { container().preferences.setStatsFilter(filter) }
+    /** Sets the filter; the period is part of it now, so the one already chosen is kept. */
+    private fun setFilter(filter: TransactionFilter) = runBlocking {
+        val preferences = container().preferences
+        val period = preferences.statsFilter.first().dateRange.withoutAnchor()
+        preferences.setStatsFilter(filter.withRange(period))
+    }
 
     private fun savedFilter() = runBlocking { container().preferences.statsFilter.first() }
 
@@ -74,7 +79,7 @@ class StatFilterExcludedUiTest {
     @Test
     fun excludedTotalsEqualRangeTotalMinusFilteredTotal() {
         seed()
-        setFilter(StatisticsFilter(searchQuery = "sandwich"))
+        setFilter(statisticsFilter(searchQuery = "sandwich"))
         openStatistics()
 
         compose.await(card)
@@ -113,10 +118,10 @@ class StatFilterExcludedUiTest {
         compose.awaitLine("excluded_income", "₱100.00")
         tapTag("active_amount")
         compose.awaitGone(card)
-        assertFalse(savedFilter().isActive)
+        assertFalse(savedFilter().isActiveBesidesPeriod)
 
         // Anchor: set from the stored filter.
-        setFilter(StatisticsFilter(dateAnchorTransactionId = payday))
+        setFilter(statisticsFilter(dateAnchorTransactionId = payday))
         compose.await(card)
     }
 
@@ -146,7 +151,7 @@ class StatFilterExcludedUiTest {
         seed()
         runBlocking { container().preferences.setStatsRange(RangeSelection(RangePreset.THIS_YEAR)) }
         setFilter(
-            StatisticsFilter(
+            statisticsFilter(
                 searchQuery = "sandwich", amountMin = 100, amountMax = 9_000,
                 dateAnchorTransactionId = payday,
             ),
@@ -163,7 +168,7 @@ class StatFilterExcludedUiTest {
         compose.awaitGone(hasTestTag("stat_search") and hasText("sandwich"))
         compose.awaitGone(hasTestTag("active_amount"))
         compose.await(hasTestTag("filter_chip_anchor") and hasText("From transaction…"))
-        assertEquals(StatisticsFilter(), savedFilter())
+        assertEquals(statisticsFilter(), savedFilter())
         assertEquals(RangeSelection.DEFAULT, savedRange())
     }
 }

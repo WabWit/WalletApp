@@ -1,5 +1,6 @@
 package com.pesobudget.app.ui
 
+import com.pesobudget.app.domain.model.TransactionFilter
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -12,7 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import com.pesobudget.app.MainActivity
 import com.pesobudget.app.domain.model.CategoryType
 import com.pesobudget.app.domain.model.SplitDraft
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.RangePreset
@@ -62,8 +63,12 @@ class StatFilterAnchorUiTest {
         ),
     )
 
-    private fun setFilter(filter: StatisticsFilter) =
-        runBlocking { container().preferences.setStatsFilter(filter) }
+    /** Sets the filter; the period is part of it now, so the one already chosen is kept. */
+    private fun setFilter(filter: TransactionFilter) = runBlocking {
+        val preferences = container().preferences
+        val period = preferences.statsFilter.first().dateRange.withoutAnchor()
+        preferences.setStatsFilter(filter.withRange(period))
+    }
 
     private fun savedFilter() = runBlocking { container().preferences.statsFilter.first() }
 
@@ -103,7 +108,7 @@ class StatFilterAnchorUiTest {
     fun anchorTakesPrecedenceOverDateRangePicker() {
         seed()
         runBlocking { container().preferences.setStatsRange(RangeSelection(RangePreset.THIS_WEEK)) }
-        setFilter(StatisticsFilter(dateAnchorTransactionId = old))
+        setFilter(statisticsFilter(dateAnchorTransactionId = old))
         openStatistics()
 
         // From the old rent to now: all three, although none but the latest is in this week.
@@ -124,7 +129,7 @@ class StatFilterAnchorUiTest {
     @Test
     fun anchorClearsSilentlyWhenTransactionDeleted() {
         seed()
-        setFilter(StatisticsFilter(dateAnchorTransactionId = old))
+        setFilter(statisticsFilter(dateAnchorTransactionId = old))
         openStatistics()
         compose.await(hasTestTag("filter_chip_anchor") and hasText("From: Old rent"))
 
