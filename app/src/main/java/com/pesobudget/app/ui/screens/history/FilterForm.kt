@@ -2,9 +2,11 @@ package com.pesobudget.app.ui.screens.history
 
 import android.os.Parcelable
 import com.pesobudget.app.data.entity.CategoryWithTags
+import com.pesobudget.app.domain.model.FilterDateRange
 import com.pesobudget.app.domain.model.HiddenFilter
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
@@ -29,20 +31,22 @@ data class FilterForm(
 ) : Parcelable {
 
     fun toFilter() = TransactionFilter(
-        query = query.trim(),
+        searchQuery = query.trim(),
         types = types.toSet(),
         walletIds = walletIds.toSet(),
         categoryIds = categoryIds.toSet(),
         tagIds = tagIds.toSet(),
-        range = preset?.let {
-            RangeSelection(
-                it,
-                customStart?.let(LocalDate::ofEpochDay),
-                customEnd?.let(LocalDate::ofEpochDay),
-            )
-        },
-        minAmount = MoneyExpression.centavos(minAmount),
-        maxAmount = MoneyExpression.centavos(maxAmount),
+        dateRange = FilterDateRange.of(
+            preset?.let {
+                RangeSelection(
+                    it,
+                    customStart?.let(LocalDate::ofEpochDay),
+                    customEnd?.let(LocalDate::ofEpochDay),
+                )
+            },
+        ),
+        amountMin = MoneyExpression.centavos(minAmount),
+        amountMax = MoneyExpression.centavos(maxAmount),
         hidden = hidden,
     )
 
@@ -94,4 +98,26 @@ data class FilterForm(
 
     private fun <T> List<T>.toggle(value: T): List<T> =
         if (value in this) this - value else this + value
+
+    companion object {
+        /** The form that shows [filter]: what History keeps in DataStore, as typed on screen. */
+        fun of(filter: TransactionFilter): FilterForm {
+            val selection = filter.dateRange.selection()
+            return FilterForm(
+                query = filter.searchQuery,
+                types = filter.types.sortedBy { it.ordinal },
+                walletIds = filter.walletIds.sorted(),
+                categoryIds = filter.categoryIds.sorted(),
+                tagIds = filter.tagIds.sorted(),
+                preset = selection?.preset,
+                customStart = selection?.customStart?.takeIf { selection.preset == RangePreset.CUSTOM }
+                    ?.toEpochDay(),
+                customEnd = selection?.customEnd?.takeIf { selection.preset == RangePreset.CUSTOM }
+                    ?.toEpochDay(),
+                minAmount = filter.amountMin?.let(Money::toPlain).orEmpty(),
+                maxAmount = filter.amountMax?.let(Money::toPlain).orEmpty(),
+                hidden = filter.hidden,
+            )
+        }
+    }
 }

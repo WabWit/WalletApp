@@ -1,7 +1,8 @@
 package com.pesobudget.app.data
 
+import com.pesobudget.app.domain.model.STATS_DEFAULT_RANGE
 import com.pesobudget.app.data.dao.ExpandedQuery
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.StatsTypeFilter
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
@@ -34,7 +35,7 @@ class StatFilterSearchTest {
     @After
     fun close() = repo.db.close()
 
-    private fun search(text: String) = StatisticsFilter(searchQuery = text)
+    private fun search(text: String) = statisticsFilter(searchQuery = text)
 
     @Test
     fun searchAppliesToAllAggregations() = runBlocking {
@@ -69,7 +70,7 @@ class StatFilterSearchTest {
     /** Which splits History's search lists for [text]: its Expanded rows, one for each split. */
     private suspend fun history(text: String): Pair<Long, Long> {
         val query = ExpandedQuery.amounts(
-            TransactionFilter(query = text), f.november.start, repo.zone, DayOfWeek.MONDAY,
+            TransactionFilter(searchQuery = text), f.november.start, repo.zone, DayOfWeek.MONDAY,
         )
         val start = f.november.startMillis(repo.zone)
         val end = f.november.endMillisExclusive(repo.zone)
@@ -130,26 +131,26 @@ class StatFilterSearchTest {
 
     @Test
     fun emptySearchIsInactive() = runBlocking {
-        assertFalse(search("").isActive)
-        assertFalse(search("   ").isActive)
-        assertTrue(search("a").isActive)
+        assertFalse(search("").isActiveBesidesPeriod)
+        assertFalse(search("   ").isActiveBesidesPeriod)
+        assertTrue(search("a").isActiveBesidesPeriod)
         val everything = f.statistics()
         assertEquals(everything.totals, f.statistics(search("")).totals)
         assertEquals(everything.totals, f.statistics(search("  ")).totals)
         // Nothing is left out when nothing is searched for.
         assertEquals(0, f.statistics(search("")).excluded.count)
         // A blank search is not kept in the saved text either.
-        assertEquals("", StatisticsFilter.decode(search("  ").encode()).searchQuery)
+        assertEquals("", TransactionFilter.decode(search("  ").encode(STATS_DEFAULT_RANGE), STATS_DEFAULT_RANGE).searchQuery)
     }
 
     @Test
     fun searchCombinesWithExistingFilters() = runBlocking {
         // "food" finds the sandwich (cash) and the coffee beans (bank).
-        assertEquals(1_500, f.statistics(search("food").copy(walletId = f.bank)).totals.expense)
+        assertEquals(1_500, f.statistics(search("food").withWallet(f.bank)).totals.expense)
         assertEquals(3_000, f.statistics(search("food").copy(tagIds = setOf(f.lunch))).totals.expense)
         assertEquals(
             0,
-            f.statistics(search("food").copy(walletId = f.bank, tagIds = setOf(f.lunch))).totals.expense,
+            f.statistics(search("food").withWallet(f.bank).copy(tagIds = setOf(f.lunch))).totals.expense,
         )
         assertEquals(
             4_500,
@@ -161,7 +162,7 @@ class StatFilterSearchTest {
         )
         assertEquals(
             0,
-            f.statistics(search("food").copy(type = StatsTypeFilter.INCOME_ONLY)).totals.expense,
+            f.statistics(search("food").withType(StatsTypeFilter.INCOME_ONLY)).totals.expense,
         )
         // With an amount range: only the sandwich has 3,000 or more among the food.
         assertEquals(
@@ -169,7 +170,7 @@ class StatFilterSearchTest {
             f.statistics(search("food").copy(amountMin = 2_000)).totals.expense,
         )
         // Searching for income with the expense type gives nothing.
-        val none = f.statistics(search("payday").copy(type = StatsTypeFilter.EXPENSE_ONLY))
+        val none = f.statistics(search("payday").withType(StatsTypeFilter.EXPENSE_ONLY))
         assertEquals(0, none.totals.income + none.totals.expense)
     }
 }

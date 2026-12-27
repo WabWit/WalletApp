@@ -1,6 +1,6 @@
 package com.pesobudget.app.data
 
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.TransactionType
 import com.pesobudget.app.domain.period.StatsWindow
 import kotlinx.coroutines.flow.first
@@ -126,6 +126,6 @@ class StatFilterAnchorTest {
         assertNull(repo.transactions.observeDetails(f.landlord).first())
         // The filter itself keeps the id until the view model forgets it; deciding on it is the
         // screen's job and is checked in StatFilterAnchorUiTest.
-        assertEquals(f.landlord, StatisticsFilter(dateAnchorTransactionId = f.landlord).dateAnchorTransactionId)
+        assertEquals(f.landlord, statisticsFilter(dateAnchorTransactionId = f.landlord).dateAnchorTransactionId)
     }
 }

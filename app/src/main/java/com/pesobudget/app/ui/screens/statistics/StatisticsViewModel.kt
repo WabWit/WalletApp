@@ -17,8 +17,10 @@ import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.data.repository.WalletWithBalance
 import com.pesobudget.app.data.repository.summary
 import com.pesobudget.app.domain.model.Outcome
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.FilterDateRange
+import com.pesobudget.app.domain.model.STATS_DEFAULT_RANGE
 import com.pesobudget.app.domain.model.StatsTypeFilter
+import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.money.BalanceSummary
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.StatsWindow
@@ -60,7 +62,7 @@ data class StatsFilter(
     /** Epoch days, both inclusive; used by the custom range only. */
     val customStart: Long? = null,
     val customEnd: Long? = null,
-    /** Null means every wallet; the same as [StatisticsFilter.walletId]. */
+    /** Null means every wallet; the same as [TransactionFilter.walletId]. */
     val walletId: Long? = null,
 ) {
     fun selection() = RangeSelection(
@@ -93,7 +95,7 @@ data class StatisticsUiState(
     /** The date the period was resolved on. */
     val today: LocalDate = range.start,
     /** Everything Statistics is narrowed to besides the period; only ids that still exist. */
-    val statFilter: StatisticsFilter = StatisticsFilter(walletId = filter.walletId),
+    val statFilter: TransactionFilter = TransactionFilter(dateRange = STATS_DEFAULT_RANGE).withWallet(filter.walletId),
     /** Every category with its tags, for choosing what to filter by. */
     val categories: List<CategoryWithTags> = emptyList(),
     /** The transaction that starts the period, when one is chosen and still exists. */
@@ -103,8 +105,7 @@ data class StatisticsUiState(
      * Anything but the default period and no filter is narrowing what is shown: the Filtered
      * total card is shown and Clear filters is offered while this is true.
      */
-    val hasActiveFilter: Boolean =
-        statFilter.isActive || filter.preset != RangePreset.THIS_MONTH
+    val hasActiveFilter: Boolean = statFilter.isActiveAgainst(STATS_DEFAULT_RANGE)
 
     /** Visible income and expense splits that pass every filter in the range. */
     val filteredSplitCount: Int = statistics.incomeSummary.count + statistics.expenseSummary.count
@@ -138,7 +139,7 @@ class StatisticsViewModel(
     private val categories: CategoryRepository,
 ) : ViewModel() {
     /** The saved filter with the transaction its anchor names, when it has one. */
-    private class Saved(val filter: StatisticsFilter, val anchor: TransactionWithDetails?)
+    private class Saved(val filter: TransactionFilter, val anchor: TransactionWithDetails?)
 
     private val saved = preferences.statsFilter.flatMapLatest { filter ->
         val id = filter.dateAnchorTransactionId
@@ -151,7 +152,7 @@ class StatisticsViewModel(
         // The anchor transaction is gone: forget it, quietly, for good.
         val id = saved.filter.dateAnchorTransactionId
         if (id != null && saved.anchor == null) {
-            editFilter { if (it.dateAnchorTransactionId == id) it.copy(dateAnchorTransactionId = null) else it }
+            editFilter { if (it.dateAnchorTransactionId == id) it.withAnchor(null) else it }
         }
     }
 
@@ -169,17 +170,18 @@ class StatisticsViewModel(
             tags = categoryList.flatMap { it.tags }.map { it.id }.toSet(),
         )
         val anchor = saved.anchor?.let { AnchorInfo(it.transaction.id, it.transaction.dateTime, anchorLabel(it)) }
-        Narrowed(if (anchor == null) kept.copy(dateAnchorTransactionId = null) else kept, anchor)
+        Narrowed(if (anchor == null) kept.withAnchor(null) else kept, anchor)
     }.distinctUntilChanged()
 
-    private class Narrowed(val filter: StatisticsFilter, val anchor: AnchorInfo?) {
+    private class Narrowed(val filter: TransactionFilter, val anchor: AnchorInfo?) {
         override fun equals(other: Any?) =
             other is Narrowed && other.filter == filter && other.anchor == anchor
 
         override fun hashCode() = 31 * filter.hashCode() + (anchor?.hashCode() ?: 0)
     }
 
-    private val filter = combine(preferences.statsRange, statFilter) { selection, narrowed ->
+    private val filter = statFilter.map { narrowed ->
+        val selection = narrowed.filter.dateRange.selection() ?: RangeSelection.DEFAULT
         StatsFilter(
             selection.preset,
             selection.customStart?.toEpochDay(),
@@ -211,7 +213,8 @@ class StatisticsViewModel(
         val selection = current.selection()
         val anchor = narrowed.anchor
         val window = if (anchor != null) {
-            StatsWindow.anchored(anchor.dateTime, now, today.zone)
+            val pinnedEnd = (narrowed.filter.dateRange as? FilterDateRange.Anchor)?.pinnedEnd
+            StatsWindow.anchored(anchor.dateTime, pinnedEnd ?: now, today.zone)
         } else {
             StatsWindow.ofDays(
                 selection.resolve(today.date, WEEK_STARTS_ON),
@@ -314,13 +317,13 @@ class StatisticsViewModel(
         }
     }
 
-    fun setWallet(id: Long?) = editFilter { it.copy(walletId = id) }
+    fun setWallet(id: Long?) = editFilter { it.withWallet(id) }
 
     fun setCategories(ids: Set<Long>) = editFilter { it.copy(categoryIds = ids) }
 
     fun setTags(ids: Set<Long>) = editFilter { it.copy(tagIds = ids) }
 
-    fun setType(type: StatsTypeFilter) = editFilter { it.copy(type = type) }
+    fun setType(type: StatsTypeFilter) = editFilter { it.withType(type) }
 
     /** Search text; History's search, applied to every split. Blank takes the search off. */
     fun setSearch(text: String) = editFilter { it.copy(searchQuery = text) }
@@ -331,7 +334,7 @@ class StatisticsViewModel(
 
     /** Starts the period at this transaction; null goes back to the period picker. */
     fun setAnchor(transactionId: Long?) =
-        editFilter { it.copy(dateAnchorTransactionId = transactionId) }
+        editFilter { it.withAnchor(transactionId) }
 
     private val pickerQuery = MutableStateFlow<String?>(null)
 
@@ -353,12 +356,14 @@ class StatisticsViewModel(
     /** Takes every filter and the anchor off, and the period goes back to its default. */
     fun clearFilters() {
         viewModelScope.launch {
-            preferences.setStatsFilter(StatisticsFilter.NONE)
-            preferences.setStatsRange(RangeSelection.DEFAULT)
+            preferences.setStatsFilter(TransactionFilter(dateRange = STATS_DEFAULT_RANGE))
         }
     }
 
-    private fun editFilter(change: (StatisticsFilter) -> StatisticsFilter) {
+    /** Changes the filter Statistics is narrowed to, and keeps the result. */
+    fun edit(change: (TransactionFilter) -> TransactionFilter) = editFilter(change)
+
+    private fun editFilter(change: (TransactionFilter) -> TransactionFilter) {
         viewModelScope.launch {
             preferences.setStatsFilter(change(preferences.statsFilter.first()))
         }

@@ -444,7 +444,9 @@ object ManualContent {
             )
             bullet(
                 "Filters narrow the list by type, date, wallet, category, tags, amount range " +
-                    "and whether a transaction is hidden from statistics.",
+                    "and whether a transaction is hidden from statistics. History keeps its own " +
+                    "search and filters when you close the app, separate from the ones in " +
+                    "Statistics, so narrowing one never narrows the other.",
             )
             bullet(
                 "A transaction with splits in several wallets names them, such as Bank + " +

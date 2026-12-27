@@ -1,5 +1,6 @@
 package com.pesobudget.app.ui
 
+import com.pesobudget.app.domain.model.TransactionFilter
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -12,7 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.pesobudget.app.MainActivity
 import com.pesobudget.app.domain.model.CategoryType
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.StatsTypeFilter
 import com.pesobudget.app.domain.model.TransactionType
 import kotlinx.coroutines.flow.first
@@ -58,8 +59,12 @@ class StatFilterUiTest {
         UiData.expense(bank, rent, 5_000, "landlord")
     }
 
-    private fun setFilter(filter: StatisticsFilter) =
-        runBlocking { container().preferences.setStatsFilter(filter) }
+    /** Sets the filter; the period is part of it now, so the one already chosen is kept. */
+    private fun setFilter(filter: TransactionFilter) = runBlocking {
+        val preferences = container().preferences
+        val period = preferences.statsFilter.first().dateRange.withoutAnchor()
+        preferences.setStatsFilter(filter.withRange(period))
+    }
 
     private fun savedFilter() = runBlocking { container().preferences.statsFilter.first() }
 
@@ -122,7 +127,7 @@ class StatFilterUiTest {
         compose.awaitLine("filtered_hidden", "1")
 
         // Choosing categories instead: salary and food.
-        setFilter(StatisticsFilter(categoryIds = setOf(salary, food)))
+        setFilter(statisticsFilter(categoryIds = setOf(salary, food)))
         compose.awaitLine("filtered_income", "₱100.00")
         compose.awaitLine("filtered_expense", "₱30.00")
         compose.awaitLine("filtered_net", "₱70.00")
@@ -134,7 +139,7 @@ class StatFilterUiTest {
     @Test
     fun emptyStateWhenFiltersMatchNothing() {
         seed()
-        setFilter(StatisticsFilter(categoryIds = setOf(salary), type = StatsTypeFilter.EXPENSE_ONLY))
+        setFilter(statisticsFilter(categoryIds = setOf(salary), type = StatsTypeFilter.EXPENSE_ONLY))
         openStatistics()
 
         compose.awaitText("No splits match these filters")
@@ -145,13 +150,13 @@ class StatFilterUiTest {
 
         compose.awaitGone(hasText("No splits match these filters"))
         compose.awaitGone(card)
-        assertEquals(StatisticsFilter(), savedFilter())
+        assertEquals(statisticsFilter(), savedFilter())
     }
 
     @Test
     fun clearFiltersButtonResetsAllFilters() {
         seed()
-        setFilter(StatisticsFilter(cash, setOf(food), setOf(lunch), StatsTypeFilter.EXPENSE_ONLY))
+        setFilter(statisticsFilter(cash, setOf(food), setOf(lunch), StatsTypeFilter.EXPENSE_ONLY))
         openStatistics()
 
         for (tag in listOf("active_wallet", "active_category", "active_tag", "active_type")) {
@@ -164,14 +169,14 @@ class StatFilterUiTest {
         compose.awaitGone(hasTestTag("active_filters"))
         compose.awaitGone(card)
         compose.onNodeWithTag("clear_filters").assertDoesNotExist()
-        assertFalse(savedFilter().isActive)
+        assertFalse(savedFilter().isActiveBesidesPeriod)
 
         // The card has its own button, which does the same.
-        setFilter(StatisticsFilter(type = StatsTypeFilter.INCOME_ONLY))
+        setFilter(statisticsFilter(type = StatsTypeFilter.INCOME_ONLY))
         compose.await(card)
         tapTag("clear_filters_card")
         compose.awaitGone(card)
-        assertFalse(savedFilter().isActive)
+        assertFalse(savedFilter().isActiveBesidesPeriod)
     }
 
     @Test
@@ -195,7 +200,7 @@ class StatFilterUiTest {
     @Test
     fun filterIsRestoredWhenTheScreenOpensAgain() {
         seed()
-        setFilter(StatisticsFilter(categoryIds = setOf(rent)))
+        setFilter(statisticsFilter(categoryIds = setOf(rent)))
         openStatistics()
         compose.await(hasTestTag("active_category") and hasText("Category: Rent"))
         compose.awaitLine("filtered_expense", "₱50.00")
@@ -204,13 +209,13 @@ class StatFilterUiTest {
         compose.awaitText("History")
         compose.tap("Statistics")
         compose.await(hasTestTag("active_category") and hasText("Category: Rent"))
-        assertTrue(savedFilter().isActive)
+        assertTrue(savedFilter().isActiveBesidesPeriod)
     }
 
     @Test
     fun historySearchAndFiltersAreUnaffectedByStatFilters() {
         seed()
-        setFilter(StatisticsFilter(cash, setOf(rent), setOf(lunch), StatsTypeFilter.INCOME_ONLY))
+        setFilter(statisticsFilter(cash, setOf(rent), setOf(lunch), StatsTypeFilter.INCOME_ONLY))
 
         compose.tap("History")
         // Every transaction is listed although no one of them passes the Statistics filter.
@@ -220,7 +225,7 @@ class StatFilterUiTest {
         compose.onNodeWithTag("filter_bar").assertDoesNotExist()
         compose.onNodeWithText("Filtered total").assertDoesNotExist()
         assertEquals(
-            StatisticsFilter(cash, setOf(rent), setOf(lunch), StatsTypeFilter.INCOME_ONLY),
+            statisticsFilter(cash, setOf(rent), setOf(lunch), StatsTypeFilter.INCOME_ONLY),
             savedFilter(),
         )
     }

@@ -1,5 +1,6 @@
 package com.pesobudget.app.data
 
+import com.pesobudget.app.domain.model.FilterDateRange
 import androidx.paging.PagingSource
 import com.pesobudget.app.data.dao.TransactionQuery
 import com.pesobudget.app.data.entity.allSplitsHidden
@@ -600,7 +601,9 @@ class HiddenFromStatsTest {
                 // The history filter finds the same rows, and its two sides do not overlap.
                 fun filter(hidden: HiddenFilter) = TransactionFilter(
                     walletIds = setOfNotNull(wallet),
-                    range = RangeSelection(RangePreset.CUSTOM, range.start, range.endInclusive),
+                    dateRange = FilterDateRange.of(
+                        RangeSelection(RangePreset.CUSTOM, range.start, range.endInclusive),
+                    ),
                     hidden = hidden,
                 )
                 val onlyHidden = history(filter(HiddenFilter.ONLY_HIDDEN))

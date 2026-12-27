@@ -1,7 +1,7 @@
 package com.pesobudget.app.data
 
 import com.pesobudget.app.domain.model.SplitDraft
-import com.pesobudget.app.domain.model.StatisticsFilter
+import com.pesobudget.app.domain.model.statisticsFilter
 import com.pesobudget.app.domain.model.TransactionDraft
 import com.pesobudget.app.domain.model.TransactionType
 import kotlinx.coroutines.runBlocking
@@ -30,7 +30,7 @@ class StatFilterAmountTest {
     @After
     fun close() = repo.db.close()
 
-    private fun range(min: Long?, max: Long?) = StatisticsFilter(amountMin = min, amountMax = max)
+    private fun range(min: Long?, max: Long?) = statisticsFilter(amountMin = min, amountMax = max)
 
     @Test
     fun amountMinAndMaxApplyToSplitAmount() = runBlocking {
@@ -64,7 +64,7 @@ class StatFilterAmountTest {
         val result = f.statistics(range(5_000, null))
         assertEquals(10_000, result.totals.income)
         assertEquals(5_000, result.totals.expense)
-        assertTrue(range(5_000, null).isActive)
+        assertTrue(range(5_000, null).isActiveBesidesPeriod)
     }
 
     @Test
@@ -72,8 +72,8 @@ class StatFilterAmountTest {
         val result = f.statistics(range(null, 1_500))
         assertEquals(0, result.totals.income)
         assertEquals(1_500 + 1_234, result.totals.expense)
-        assertTrue(range(null, 1_500).isActive)
-        assertFalse(range(null, null).isActive)
+        assertTrue(range(null, 1_500).isActiveBesidesPeriod)
+        assertFalse(range(null, null).isActiveBesidesPeriod)
     }
 
     @Test
@@ -86,7 +86,7 @@ class StatFilterAmountTest {
         assertEquals(0, f.statistics(range(1_501, 1_501)).totals.expense)
         // Zero is a bound like any other.
         assertEquals(f.statistics().totals, f.statistics(range(0, null)).totals)
-        assertTrue(range(0, null).isActive)
+        assertTrue(range(0, null).isActiveBesidesPeriod)
     }
 
     @Test

@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -75,7 +78,22 @@ class HistoryViewModel(
     val time: TimeSource,
     private val preferences: PreferencesRepository,
 ) : ViewModel() {
-    val form = handle.getStateFlow(FORM, FilterForm())
+    /**
+     * What History was narrowed to when it was last used: the state saved with the screen after
+     * process death, otherwise the filter kept in DataStore, so that it outlasts the app too.
+     */
+    private val startForm: FilterForm = handle.get<FilterForm>(FORM)
+        ?: runBlocking { FilterForm.of(preferences.historyFilter.first()) }
+
+    val form = handle.getStateFlow(FORM, startForm)
+
+    init {
+        viewModelScope.launch {
+            // The first value is what was just read; every change after it is kept.
+            form.map { it.toFilter() }.distinctUntilChanged().drop(1)
+                .collect { preferences.setHistoryFilter(it) }
+        }
+    }
 
     private val firstDayOfWeek get() = WeekFields.of(Locale.getDefault()).firstDayOfWeek
 
@@ -83,7 +101,7 @@ class HistoryViewModel(
         form.map { it.toFilter() }
             .distinctUntilChanged()
             // Wait for a pause in typing before searching.
-            .debounce { if (it.query.isEmpty()) 0L else SEARCH_DELAY },
+            .debounce { if (it.searchQuery.isEmpty()) 0L else SEARCH_DELAY },
         time.todayFlow(),
         preferences.historyExpanded,
     ) { filter, today, expanded -> Request(filter, today, expanded) }

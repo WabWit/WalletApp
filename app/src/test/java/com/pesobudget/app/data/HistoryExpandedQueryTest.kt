@@ -214,7 +214,7 @@ class HistoryExpandedQueryTest {
 
     @Test
     fun searchMatchesEachFieldOfTheSplitAndTheParentNote() = runBlocking {
-        fun search(text: String) = TransactionFilter(query = text)
+        fun search(text: String) = TransactionFilter(searchQuery = text)
         // The split's category, its tag, its note, its wallet and its amount.
         assertEquals(listOf(month to rentSplit), rows(search("Rent")))
         assertEquals(listOf(month to foodSplit), rows(search("bulk")))
@@ -237,11 +237,11 @@ class HistoryExpandedQueryTest {
         // The month is 550.00 in all, but only its rent split is 300.00 or more.
         assertEquals(
             listOf(month to rentSplit),
-            rows(TransactionFilter(types = expenses, minAmount = 30_000)),
+            rows(TransactionFilter(types = expenses, amountMin = 30_000)),
         )
         assertEquals(
             listOf(lunch to lunchSplit, month to foodSplit, month to funSplit),
-            rows(TransactionFilter(types = expenses, maxAmount = 10_000)),
+            rows(TransactionFilter(types = expenses, amountMax = 10_000)),
         )
     }
 

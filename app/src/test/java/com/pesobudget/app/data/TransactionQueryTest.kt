@@ -1,5 +1,6 @@
 package com.pesobudget.app.data
 
+import com.pesobudget.app.domain.model.FilterDateRange
 import androidx.paging.PagingSource
 import com.pesobudget.app.data.dao.TransactionQuery
 import com.pesobudget.app.domain.model.CategoryType
@@ -83,7 +84,7 @@ class TransactionQueryTest {
         return (result as PagingSource.LoadResult.Page).data.map { it.transaction.id }
     }
 
-    private suspend fun search(text: String) = find(TransactionFilter(query = text))
+    private suspend fun search(text: String) = find(TransactionFilter(searchQuery = text))
 
     @Test
     fun noFilterListsNewestFirst() = runBlocking {
@@ -128,16 +129,18 @@ class TransactionQueryTest {
         assertEquals(listOf(move), find(TransactionFilter(walletIds = setOf(gcash))))
         assertEquals(listOf(split), find(TransactionFilter(categoryIds = setOf(bills))))
         assertEquals(listOf(lunch), find(TransactionFilter(tagIds = setOf(work))))
-        assertEquals(listOf(lunch, salary), find(TransactionFilter(minAmount = 123_450)))
-        assertEquals(listOf(move, split), find(TransactionFilter(maxAmount = 50_000)))
+        assertEquals(listOf(lunch, salary), find(TransactionFilter(amountMin = 123_450)))
+        assertEquals(listOf(move, split), find(TransactionFilter(amountMax = 50_000)))
     }
 
     @Test
     fun dateRanges() = runBlocking {
         suspend fun range(preset: RangePreset, start: String? = null, end: String? = null) = find(
             TransactionFilter(
-                range = RangeSelection(
-                    preset, start?.let(LocalDate::parse), end?.let(LocalDate::parse),
+                dateRange = FilterDateRange.of(
+                    RangeSelection(
+                        preset, start?.let(LocalDate::parse), end?.let(LocalDate::parse),
+                    ),
                 ),
             ),
         )
@@ -151,17 +154,17 @@ class TransactionQueryTest {
     @Test
     fun combinedFiltersMustAllMatch() = runBlocking {
         val filter = TransactionFilter(
-            query = "food",
+            searchQuery = "food",
             types = setOf(TransactionType.EXPENSE),
             walletIds = setOf(cash),
             categoryIds = setOf(food),
-            range = RangeSelection(RangePreset.THIS_MONTH),
-            minAmount = 1,
-            maxAmount = 200_000,
+            dateRange = FilterDateRange.of(RangeSelection(RangePreset.THIS_MONTH)),
+            amountMin = 1,
+            amountMax = 200_000,
         )
         assertEquals(listOf(lunch), find(filter))
         assertEquals(emptyList<Long>(), find(filter.copy(walletIds = setOf(bank))))
-        assertEquals(emptyList<Long>(), find(filter.copy(tagIds = setOf(work), query = "meralco")))
+        assertEquals(emptyList<Long>(), find(filter.copy(tagIds = setOf(work), searchQuery = "meralco")))
     }
 
     /**
@@ -227,20 +230,22 @@ class TransactionQueryTest {
                 fun on(bit: Int) = mask and (1 shl bit) != 0
                 for ((withQuery, hidden) in switches) {
                     val filter = TransactionFilter(
-                        query = if (withQuery) query else "",
+                        searchQuery = if (withQuery) query else "",
                         types = if (on(0)) setOf(TransactionType.EXPENSE) else emptySet(),
                         walletIds = if (on(1)) setOf(cash, gcash) else emptySet(),
                         categoryIds = if (on(2)) setOf(bills) else emptySet(),
                         tagIds = if (on(3)) setOf(other, work) else emptySet(),
-                        range = if (on(4)) RangeSelection(RangePreset.THIS_MONTH) else null,
-                        minAmount = if (on(5)) 20_000 else null,
-                        maxAmount = if (on(6)) 70_000 else null,
+                        dateRange = FilterDateRange.of(
+                            if (on(4)) RangeSelection(RangePreset.THIS_MONTH) else null,
+                        ),
+                        amountMin = if (on(5)) 20_000 else null,
+                        amountMax = if (on(6)) 70_000 else null,
                         hidden = hidden,
                     )
                     val expected = saved.filter { (_, d) ->
                         val amount = d.amount!!
-                        val range = filter.range?.resolve(today, DayOfWeek.SUNDAY)
-                        val text = filter.query
+                        val range = filter.dateRange.selection()?.resolve(today, DayOfWeek.SUNDAY)
+                        val text = filter.searchQuery
                         val names = listOf(d.walletId, d.toWalletId).map { walletNames[it] }
                         val words = listOfNotNull(d.note) + names.filterNotNull() +
                             d.splits.flatMap { s ->
@@ -258,8 +263,8 @@ class TransactionQueryTest {
                                 d.splits.any { s -> s.tagIds.any { it in filter.tagIds } }) &&
                             (range == null || (d.dateTime >= range.startMillis(repo.zone) &&
                                 d.dateTime < range.endMillisExclusive(repo.zone))) &&
-                            (filter.minAmount == null || amount >= filter.minAmount!!) &&
-                            (filter.maxAmount == null || amount <= filter.maxAmount!!) &&
+                            (filter.amountMin == null || amount >= filter.amountMin!!) &&
+                            (filter.amountMax == null || amount <= filter.amountMax!!) &&
                             when (filter.hidden) {
                                 HiddenFilter.ANY -> true
                                 HiddenFilter.ONLY_HIDDEN ->

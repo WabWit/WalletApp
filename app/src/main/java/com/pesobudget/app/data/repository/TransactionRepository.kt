@@ -74,7 +74,7 @@ class TransactionRepository(
         limit: Int = PICKER_LIMIT,
     ): List<TransactionWithDetails> = dao.listRows(
         TransactionQuery.rows(
-            TransactionFilter(query = text), today.date, today.zone, firstDayOfWeek, limit,
+            TransactionFilter(searchQuery = text), today.date, today.zone, firstDayOfWeek, limit,
         ),
     )
 
