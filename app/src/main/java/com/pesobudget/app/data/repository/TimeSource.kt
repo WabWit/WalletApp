@@ -30,6 +30,14 @@ class TimeSource(
         }
     }.distinctUntilChanged()
 
+    /** The current moment, again every few seconds, for what runs "until now". */
+    fun nowFlow(): Flow<Long> = flow {
+        while (true) {
+            emit(nowMillis())
+            delay(REFRESH_MILLIS)
+        }
+    }
+
     private companion object {
         const val REFRESH_MILLIS = 15_000L
     }

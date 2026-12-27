@@ -66,6 +66,11 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getDetails(id: Long): TransactionWithDetails?
 
+    /** The transaction with what it is made of; null when it does not exist (any more). */
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    fun observeDetails(id: Long): Flow<TransactionWithDetails?>
+
     @Transaction
     @Query("SELECT * FROM transactions ORDER BY dateTime, id")
     suspend fun getAllDetails(): List<TransactionWithDetails>
@@ -102,6 +107,11 @@ interface TransactionDao {
         ],
     )
     fun observeAmounts(query: SupportSQLiteQuery): Flow<List<AmountRow>>
+
+    /** One look at the rows a query gives, for pickers; see [TransactionQuery.rows]. */
+    @Transaction
+    @RawQuery
+    suspend fun listRows(query: SupportSQLiteQuery): List<TransactionWithDetails>
 
     /** The ids of the splits of one transaction that a filter matches; see [ExpandedQuery]. */
     @RawQuery

@@ -353,9 +353,29 @@ object ManualContent {
                     "filters removes them all. The filters are remembered when you close the app.",
             )
             bullet(
+                "Search, Amount and From transaction… are filters too. Search uses the same " +
+                    "rules as the History search (a note, a split's note, a category, a tag, a " +
+                    "wallet or an amount; capital letters do not matter for English letters) " +
+                    "and waits a moment after you stop typing. Amount keeps the splits whose " +
+                    "own amount is between a minimum and a maximum, both included; fill in " +
+                    "only one to leave the other end open.",
+            )
+            bullet(
+                "From transaction… starts the period at a transaction you choose, at its own " +
+                    "date and time, and runs it until now, instead of the date range. The " +
+                    "transaction itself is included, the end keeps moving, and the period " +
+                    "follows the transaction if you change its date. While it is on, the date " +
+                    "range is greyed out; take the transaction off to use it again. If the " +
+                    "transaction is deleted, this filter goes away by itself.",
+            )
+            bullet(
                 "While any filter is on, a Filtered total card at the top shows the income, " +
                     "expense and net of what passes, how many splits that is, and how many " +
-                    "matching splits are hidden from statistics. Every figure and chart below " +
+                    "matching splits are hidden from statistics. Below them, in grey, " +
+                    "Excluded by filter gives the same figures for what the filters leave out " +
+                    "of the same period, so the two together are everything in it. The card " +
+                    "also shows when the date range is not the default, and Clear filters " +
+                    "then puts the range back to This month. Every figure and chart below " +
                     "follows the filters, including the comparison with the previous period and " +
                     "the N hidden count. If nothing passes, you are told so instead of seeing " +
                     "empty charts. Budgets and the wallet balance comparison are never filtered. " +

@@ -315,6 +315,21 @@ category, tag, type) apply to all of them except the budgets and the balances.
   while no category, tag or type filter is set. The filter is stored in DataStore as one string
   (`stats_filter`, e.g. `w=3;c=1,2;t=4;type=INCOME_ONLY`, written by `StatisticsFilter.encode`,
   an unreadable value is no filter) and ids that no longer exist are dropped when it is used.
+  The filter also holds **search text**, an **amount range** and an **anchor transaction**.
+  Search is History's: `TransactionQuery.likePattern` / `amountDigits`, a `LIKE ... ESCAPE` on the
+  transaction note, the split note, the category, the tag names, the split's wallet name and the
+  amount as text, so it is case-insensitive for ASCII only, and it is judged per split as in
+  History's Expanded mode. The amount range compares each split's own amount, both bounds
+  inclusive. With an anchor the window is `[anchor.dateTime, now]` in milliseconds
+  (`StatsWindow.anchored`; the anchor is always inside, the end is re-read every 15 s by
+  `TimeSource.nowFlow`, the start follows the transaction through `observeDetails`, and the window
+  before is as long and ends at the anchor); a deleted anchor is dropped from the saved filter. The
+  period picker is disabled while it is set. Transfer fees are left out while a search or an
+  amount range is set. The saved line grows `q=` (URL-encoded), `min=`, `max=`, `a=`.
+  `Statistics.excluded` is the visible income, expense and split count of the same window with no
+  filter, minus those of the filtered figures (shown muted as "Excluded by filter" on the card).
+  The card and Clear filters show for a non-default period as well, and Clear filters resets the
+  period to This month along with the filters.
   Budget health and the wallet comparison (balances) ignore every filter, the wallet one too. While
   a filter is active a *Filtered total* card (income, expense, net, matching and hidden counts)
   tops the screen, and when no visible split passes, "No splits match these filters" replaces the

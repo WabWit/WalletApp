@@ -10,6 +10,11 @@ data class PeriodTotals(val income: Long, val expense: Long, val fees: Long) {
     val net: Long get() = income - expense
 }
 
+/** How many visible income and expense splits a period has. */
+data class SplitCounts(val incomeCount: Int, val expenseCount: Int) {
+    val total: Int get() = incomeCount + expenseCount
+}
+
 data class CategoryTotal(
     val categoryId: Long,
     val name: String,
@@ -44,6 +49,19 @@ interface StatsDao {
               AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
               AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
                 WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+              AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+                OR s.note LIKE :searchPattern ESCAPE '\'
+                OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+                  AND sc.name LIKE :searchPattern ESCAPE '\')
+                OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+                  INNER JOIN tags sg ON sg.id = sx.tagId
+                  WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+                OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+                  AND sw.name LIKE :searchPattern ESCAPE '\')
+                OR (:amountDigits <> ''
+                  AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+              AND (:amountMin IS NULL OR s.amount >= :amountMin)
+              AND (:amountMax IS NULL OR s.amount <= :amountMax)
               AND :includeIncome = 1
               AND s.excludedFromStatistics = 0), 0) AS income,
           COALESCE((SELECT SUM(s.amount) FROM transaction_splits s
@@ -53,6 +71,19 @@ interface StatsDao {
               AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
               AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
                 WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+              AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+                OR s.note LIKE :searchPattern ESCAPE '\'
+                OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+                  AND sc.name LIKE :searchPattern ESCAPE '\')
+                OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+                  INNER JOIN tags sg ON sg.id = sx.tagId
+                  WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+                OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+                  AND sw.name LIKE :searchPattern ESCAPE '\')
+                OR (:amountDigits <> ''
+                  AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+              AND (:amountMin IS NULL OR s.amount >= :amountMin)
+              AND (:amountMax IS NULL OR s.amount <= :amountMax)
               AND :includeExpense = 1
               AND s.excludedFromStatistics = 0), 0) AS expense,
           COALESCE((SELECT SUM(t.feeAmount) FROM transactions t
@@ -71,10 +102,30 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeIncome: Int,
         includeExpense: Int,
         includeFees: Int,
     ): Flow<PeriodTotals>
+
+    /** Every visible split of the period, whatever a filter would leave out. */
+    @Query(
+        """
+        SELECT
+          (SELECT COUNT(*) FROM transaction_splits s
+            INNER JOIN transactions t ON t.id = s.transactionId
+            WHERE t.type = 'INCOME' AND t.dateTime >= :start AND t.dateTime < :end
+              AND s.excludedFromStatistics = 0) AS incomeCount,
+          (SELECT COUNT(*) FROM transaction_splits s
+            INNER JOIN transactions t ON t.id = s.transactionId
+            WHERE t.type = 'EXPENSE' AND t.dateTime >= :start AND t.dateTime < :end
+              AND s.excludedFromStatistics = 0) AS expenseCount
+        """,
+    )
+    fun observeSplitCounts(start: Long, end: Long): Flow<SplitCounts>
 
     @Query(
         """
@@ -88,6 +139,19 @@ interface StatsDao {
           AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
           AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
             WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+            OR s.note LIKE :searchPattern ESCAPE '\'
+            OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+              AND sc.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+              INNER JOIN tags sg ON sg.id = sx.tagId
+              WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+              AND sw.name LIKE :searchPattern ESCAPE '\')
+            OR (:amountDigits <> ''
+              AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+          AND (:amountMin IS NULL OR s.amount >= :amountMin)
+          AND (:amountMax IS NULL OR s.amount <= :amountMax)
           AND :includeExpense = 1
           AND s.excludedFromStatistics = 0
         GROUP BY c.id
@@ -102,6 +166,10 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeExpense: Int,
     ): Flow<List<CategoryTotal>>
 
@@ -118,6 +186,19 @@ interface StatsDao {
           AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
           AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
             WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+            OR s.note LIKE :searchPattern ESCAPE '\'
+            OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+              AND sc.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+              INNER JOIN tags sg ON sg.id = sx.tagId
+              WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+              AND sw.name LIKE :searchPattern ESCAPE '\')
+            OR (:amountDigits <> ''
+              AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+          AND (:amountMin IS NULL OR s.amount >= :amountMin)
+          AND (:amountMax IS NULL OR s.amount <= :amountMax)
           AND :includeIncome = 1
           AND s.excludedFromStatistics = 0
         GROUP BY c.id
@@ -132,6 +213,10 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeIncome: Int,
     ): Flow<List<CategoryTotal>>
 
@@ -146,6 +231,19 @@ interface StatsDao {
           AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
           AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
             WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+            OR s.note LIKE :searchPattern ESCAPE '\'
+            OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+              AND sc.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+              INNER JOIN tags sg ON sg.id = sx.tagId
+              WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+              AND sw.name LIKE :searchPattern ESCAPE '\')
+            OR (:amountDigits <> ''
+              AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+          AND (:amountMin IS NULL OR s.amount >= :amountMin)
+          AND (:amountMax IS NULL OR s.amount <= :amountMax)
           AND :includeIncome = 1
           AND s.excludedFromStatistics = 0
         """,
@@ -158,6 +256,10 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeIncome: Int,
     ): Flow<List<AmountRow>>
 
@@ -172,6 +274,19 @@ interface StatsDao {
           AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
           AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
             WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+            OR s.note LIKE :searchPattern ESCAPE '\'
+            OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+              AND sc.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+              INNER JOIN tags sg ON sg.id = sx.tagId
+              WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+              AND sw.name LIKE :searchPattern ESCAPE '\')
+            OR (:amountDigits <> ''
+              AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+          AND (:amountMin IS NULL OR s.amount >= :amountMin)
+          AND (:amountMax IS NULL OR s.amount <= :amountMax)
           AND :includeExpense = 1
           AND s.excludedFromStatistics = 0
         """,
@@ -184,6 +299,10 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeExpense: Int,
     ): Flow<List<AmountRow>>
 
@@ -198,6 +317,19 @@ interface StatsDao {
           AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
           AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
             WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+          AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+            OR s.note LIKE :searchPattern ESCAPE '\'
+            OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+              AND sc.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+              INNER JOIN tags sg ON sg.id = sx.tagId
+              WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+            OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+              AND sw.name LIKE :searchPattern ESCAPE '\')
+            OR (:amountDigits <> ''
+              AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+          AND (:amountMin IS NULL OR s.amount >= :amountMin)
+          AND (:amountMax IS NULL OR s.amount <= :amountMax)
           AND ((t.type = 'INCOME' AND :includeIncome = 1)
             OR (t.type = 'EXPENSE' AND :includeExpense = 1))
         """,
@@ -210,6 +342,10 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeIncome: Int,
         includeExpense: Int,
     ): Flow<Int>
@@ -225,6 +361,19 @@ interface StatsDao {
               AND (:categoryCount = 0 OR s.categoryId IN (:categoryIds))
               AND (:tagCount = 0 OR EXISTS (SELECT 1 FROM split_tag_cross_ref x
                 WHERE x.splitId = s.id AND x.tagId IN (:tagIds)))
+              AND (:searchPattern = '' OR t.note LIKE :searchPattern ESCAPE '\'
+                OR s.note LIKE :searchPattern ESCAPE '\'
+                OR EXISTS (SELECT 1 FROM categories sc WHERE sc.id = s.categoryId
+                  AND sc.name LIKE :searchPattern ESCAPE '\')
+                OR EXISTS (SELECT 1 FROM split_tag_cross_ref sx
+                  INNER JOIN tags sg ON sg.id = sx.tagId
+                  WHERE sx.splitId = s.id AND sg.name LIKE :searchPattern ESCAPE '\')
+                OR EXISTS (SELECT 1 FROM wallets sw WHERE sw.id = s.walletId
+                  AND sw.name LIKE :searchPattern ESCAPE '\')
+                OR (:amountDigits <> ''
+                  AND printf('%d.%02d', s.amount / 100, s.amount % 100) LIKE '%' || :amountDigits || '%'))
+              AND (:amountMin IS NULL OR s.amount >= :amountMin)
+              AND (:amountMax IS NULL OR s.amount <= :amountMax)
               AND ((t.type = 'INCOME' AND :includeIncome = 1)
                 OR (t.type = 'EXPENSE' AND :includeExpense = 1)))
           AND t.dateTime >= :start AND t.dateTime < :end
@@ -239,6 +388,10 @@ interface StatsDao {
         categoryIds: List<Long>,
         tagCount: Int,
         tagIds: List<Long>,
+        searchPattern: String,
+        amountDigits: String,
+        amountMin: Long?,
+        amountMax: Long?,
         includeIncome: Int,
         includeExpense: Int,
     ): Flow<List<TransactionWithDetails>>
