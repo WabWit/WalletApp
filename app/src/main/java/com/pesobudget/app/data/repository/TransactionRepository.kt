@@ -60,6 +60,24 @@ class TransactionRepository(
 
     suspend fun get(id: Long): TransactionWithDetails? = dao.getDetails(id)
 
+    /** The transaction as it is now, and null once it is deleted. */
+    fun observeDetails(id: Long): Flow<TransactionWithDetails?> = dao.observeDetails(id)
+
+    /**
+     * The newest transactions matching [text] by History's search, for choosing one. An empty
+     * text gives the newest of all.
+     */
+    suspend fun findForPicker(
+        text: String,
+        today: Today,
+        firstDayOfWeek: DayOfWeek,
+        limit: Int = PICKER_LIMIT,
+    ): List<TransactionWithDetails> = dao.listRows(
+        TransactionQuery.rows(
+            TransactionFilter(query = text), today.date, today.zone, firstDayOfWeek, limit,
+        ),
+    )
+
     fun observeRecent(limit: Int): Flow<List<TransactionWithDetails>> = dao.observeRecent(limit)
 
     fun observeCount(): Flow<Int> = dao.observeCount()
@@ -344,5 +362,6 @@ class TransactionRepository(
 
     private companion object {
         const val PAGE_SIZE = 40
+        const val PICKER_LIMIT = 100
     }
 }

@@ -16,9 +16,10 @@ object TransactionQuery {
         today: LocalDate,
         zone: ZoneId,
         firstDayOfWeek: DayOfWeek,
+        limit: Int? = null,
     ): SimpleSQLiteQuery = build(
         "SELECT t.* FROM transactions t",
-        " ORDER BY t.dateTime DESC, t.id DESC",
+        " ORDER BY t.dateTime DESC, t.id DESC" + (limit?.let { " LIMIT $it" } ?: ""),
         filter, today, zone, firstDayOfWeek,
     )
 
@@ -146,6 +147,16 @@ object TransactionQuery {
         val where = if (clauses.isEmpty()) "" else clauses.joinToString(" AND ", " WHERE ")
         return SimpleSQLiteQuery(select + where + order, args.toTypedArray())
     }
+
+    /** "₱1,234.5" searches amounts as the plain text 1234.5; null when the text is no amount. */
+    internal fun amountDigits(text: String): String? {
+        val digits = text.replace("₱", "").replace(",", "").replace(" ", "")
+            .removePrefix("-").removePrefix("+")
+        return digits.takeIf { AMOUNT_TEXT.matches(it) }
+    }
+
+    /** The `LIKE` pattern History's search uses for [text]: it anywhere, case-insensitively. */
+    internal fun likePattern(text: String): String = "%${escapeLike(text)}%"
 
     internal fun escapeLike(text: String): String =
         text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

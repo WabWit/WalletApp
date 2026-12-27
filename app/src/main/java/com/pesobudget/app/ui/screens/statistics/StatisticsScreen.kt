@@ -99,7 +99,7 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (data.statFilter.isActive) {
+                if (data.hasActiveFilter) {
                     FilteredTotalCard(data, onClear = viewModel::clearFilters)
                 }
                 Filters(data, viewModel, formats) { showHidden = true }
@@ -164,18 +164,21 @@ private fun Filters(
     var pickingYear by rememberSaveable { mutableStateOf(false) }
     val selection = data.filter.selection()
     val onChip = data.filter.preset in PRESETS
+    val anchored = data.anchor != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (preset in PRESETS) {
                 FilterChip(
-                    selected = data.filter.preset == preset,
+                    selected = !anchored && data.filter.preset == preset,
+                    enabled = !anchored,
                     onClick = { viewModel.setPreset(preset) },
                     label = { Text(PeriodLabels.optionName(preset)) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
             FilterChip(
-                selected = !onChip,
+                selected = !anchored && !onChip,
+                enabled = !anchored,
                 onClick = { choosing = true },
                 label = {
                     Text(
@@ -187,7 +190,7 @@ private fun Filters(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("more_periods"),
             )
         }
-        if (data.filter.preset == RangePreset.CUSTOM) {
+        if (data.filter.preset == RangePreset.CUSTOM && !anchored) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateButton(
                     date = data.range.start,
@@ -209,6 +212,14 @@ private fun Filters(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (anchored) {
+            Text(
+                "Using anchor range — clear to change date",
+                modifier = Modifier.testTag("anchor_hint"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         val hidden = data.statistics.hiddenSplitCount
         if (hidden > 0) {
             AssistChip(
@@ -221,7 +232,7 @@ private fun Filters(
             )
         }
     }
-    FilterBar(data, viewModel)
+    FilterBar(data, viewModel, formats)
     if (choosing) {
         PeriodChooserDialog(
             current = data.filter.preset,
