@@ -179,6 +179,28 @@ initial balance
   overspent budget as less than zero). It can be negative.
 - A budget is neutral below 80%, amber from 80%, and red from 100%.
 
+### Time relative to another transaction
+
+On the Add screen only (the button is hidden when editing a saved transaction), the icon next to
+the time ("Set time relative to another transaction") opens a full-screen picker over the form.
+`RelativeTime` (pure Kotlin) holds the arithmetic.
+
+- **Minutes before:** choose one transaction, then 10, 30 or 60 minutes before it, or Custom…
+  (0 to 100000 whole minutes; empty, negative, fractional or too large is an inline error and
+  disables "Use this time"). Result: `anchor.dateTime − minutes × 60 000`. 0 gives the anchor's
+  own time, and a result in the future is allowed.
+- **Between two transactions:** choose two (the same one twice is allowed). Result:
+  `floor((first + second + 1) / 2)` in epoch milliseconds, so a half millisecond rounds up.
+- The result is shown live as "New time: …"; "Use this time" sets the form's date and time to
+  that plain value. Nothing links it to the transactions it came from, so deleting or editing
+  them later changes nothing. If a chosen transaction is deleted while the picker is open, its
+  selection is dropped with "That transaction was deleted. Pick another." (checked again when
+  Use this time is tapped).
+- Choosing a transaction is History's search, shared `FilterChipsRow` (without the anchor chip)
+  and day-grouped paged list, over a `TransactionFilter` that lives only in the picker and starts
+  empty each time. Rows are read-only: tap selects, there is no swipe, menu or eye button.
+- No schema, backup, CSV or balance change.
+
 ### Quick math in amount fields
 
 Every amount field (`MoneyField`) takes arithmetic as well as a number: `1000+250`,

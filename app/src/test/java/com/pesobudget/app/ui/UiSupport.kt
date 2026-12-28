@@ -144,10 +144,11 @@ object UiData {
         tagIds: Set<Long> = emptySet(),
         type: TransactionType = TransactionType.EXPENSE,
         hidden: Boolean = false,
+        dateTime: Long = System.currentTimeMillis(),
     ): Long = save(
         TransactionDraft(
             type = type,
-            dateTime = System.currentTimeMillis(),
+            dateTime = dateTime,
             walletId = walletId,
             amount = amount,
             note = note,

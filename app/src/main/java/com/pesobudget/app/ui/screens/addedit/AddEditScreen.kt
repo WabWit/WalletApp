@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -107,6 +108,7 @@ fun AddEditScreen(
     var pickPreset by rememberSaveable { mutableStateOf(false) }
     var namePreset by rememberSaveable { mutableStateOf(false) }
     var presetError by remember { mutableStateOf<String?>(null) }
+    var relativeTime by rememberSaveable { mutableStateOf(false) }
     val showMessage = LocalShowMessage.current
 
     LaunchedEffect(data?.flags?.done) { if (data?.flags?.done == true) onBack() }
@@ -198,7 +200,14 @@ fun AddEditScreen(
                                 onEdit = viewModel::edit,
                                 onCreateCategory = onCreateCategory,
                                 dateAndTime = {
-                                    DateAndTime(ui.form.dateTime, viewModel) { millis ->
+                                    DateAndTime(
+                                        ui.form.dateTime,
+                                        viewModel,
+                                        // Only a new transaction; a saved one is edited as usual.
+                                        onRelative = if (ui.isEditing) null else {
+                                            { relativeTime = true }
+                                        },
+                                    ) { millis ->
                                         viewModel.edit { it.copy(dateTime = millis) }
                                     }
                                 },
@@ -246,6 +255,15 @@ fun AddEditScreen(
                     onDismiss = { confirmDiscard = false },
                 )
             }
+        }
+        if (relativeTime && data != null && !data.isEditing) {
+            RelativeTimePicker(
+                onDismiss = { relativeTime = false },
+                onUse = { millis ->
+                    viewModel.edit { it.copy(dateTime = millis) }
+                    relativeTime = false
+                },
+            )
         }
         if (namePreset && data != null) {
             val firstCategory = data.form.splits.firstOrNull()?.categoryId
@@ -547,13 +565,21 @@ private fun WalletPicker(
 }
 
 @Composable
-private fun DateAndTime(millis: Long, viewModel: AddEditViewModel, onChange: (Long) -> Unit) {
+private fun DateAndTime(
+    millis: Long,
+    viewModel: AddEditViewModel,
+    onRelative: (() -> Unit)?,
+    onChange: (Long) -> Unit,
+) {
     val formats = rememberFormats()
     val zone = viewModel.time.zone()
     val current = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
     fun set(value: LocalDateTime) = onChange(value.atZone(zone).toInstant().toEpochMilli())
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         DateButton(
             date = current.toLocalDate(),
             onDateChange = { set(LocalDateTime.of(it, current.toLocalTime())) },
@@ -566,6 +592,14 @@ private fun DateAndTime(millis: Long, viewModel: AddEditViewModel, onChange: (Lo
             onTimeChange = { set(LocalDateTime.of(current.toLocalDate(), it)) },
             modifier = Modifier.weight(1f),
         )
+        if (onRelative != null) {
+            IconButton(onClick = onRelative) {
+                Icon(
+                    Icons.Outlined.Update,
+                    contentDescription = "Set time relative to another transaction",
+                )
+            }
+        }
     }
 }
 

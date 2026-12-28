@@ -136,6 +136,18 @@ object ManualContent {
                     "field shows it once you move on.",
             )
             bullet("The date and time start at now. Change them for something that happened earlier.")
+            bullet(
+                "Set the time from another transaction: on a new transaction, the clock-arrow " +
+                    "button beside the time opens Relative time. Minutes before: choose a " +
+                    "transaction, then 10, 30 or 60 minutes before it, or Custom… (0 to 100000 " +
+                    "minutes). Between two transactions: choose two, and the time is halfway " +
+                    "between them (the same one twice gives its own time). The new time shows " +
+                    "as you choose; Use this time puts it in the date and time fields, where " +
+                    "you can still change it. Choosing a transaction works like History: search, " +
+                    "filters and the same list, starting with no filter each time. Only the " +
+                    "time is copied; nothing links the new transaction to the others. It is not " +
+                    "offered when editing a saved transaction.",
+            )
             bullet("An expense lowers a wallet, and an income raises it.")
             bullet("The note is free text. History search finds it.")
             bullet(

@@ -50,6 +50,10 @@ class Formats(
     fun dateOf(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         date(Instant.ofEpochMilli(millis).atZone(zone).toLocalDate())
 
+    /** "Nov 20, 2026, 2:30 PM": a date and time on one line. */
+    fun dateTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        "${dateOf(millis, zone)}, ${time(millis)}"
+
     private fun skeleton(skeleton: String): DateTimeFormatter =
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 }
