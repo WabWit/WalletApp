@@ -323,7 +323,7 @@ private fun TransactionList(
 }
 
 @Composable
-private fun DayHeader(date: LocalDate, net: Long?, formats: Formats) {
+internal fun DayHeader(date: LocalDate, net: Long?, formats: Formats) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
