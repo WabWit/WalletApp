@@ -92,6 +92,9 @@ interface WalletDao {
     @Query("DELETE FROM wallets WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("UPDATE wallets SET lastUsedAt = :at WHERE id IN (:ids)")
+    suspend fun markUsed(ids: Collection<Long>, at: Long)
+
     @Query("UPDATE wallets SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: Long, archived: Boolean)
 }

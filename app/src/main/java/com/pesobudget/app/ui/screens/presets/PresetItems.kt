@@ -13,12 +13,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 /** A preset as lists show it: its name and one line saying what it would record. */
-data class PresetItem(
+class PresetItem(
     val id: Long,
     val name: String,
     val type: TransactionType,
-    val summary: String,
-)
+    /** When a transaction started from it was last saved; null if none was. */
+    val lastUsedAt: Long?,
+    private val describe: () -> String,
+) {
+    /** Worked out each time it is read, so it follows hidden balances while composing. */
+    val summary: String get() = describe()
+}
 
 /** Presets in the order the person arranged them, with their summary lines. */
 fun presetItemsFlow(
@@ -39,7 +44,9 @@ fun presetItems(
     val walletNames = wallets.associate { it.wallet.id to it.wallet.name }
     val categoryNames = categories.associate { it.category.id to it.category.name }
     return presets.map {
-        PresetItem(it.preset.id, it.preset.name, it.preset.type, presetSummary(it, walletNames, categoryNames))
+        PresetItem(it.preset.id, it.preset.name, it.preset.type, it.preset.lastUsedAt) {
+            presetSummary(it, walletNames, categoryNames)
+        }
     }
 }
 

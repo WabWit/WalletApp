@@ -40,6 +40,9 @@ interface CategoryDao {
     @Query("UPDATE categories SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun setSortOrder(id: Long, sortOrder: Int)
 
+    @Query("UPDATE categories SET lastUsedAt = :at WHERE id IN (:ids)")
+    suspend fun markUsed(ids: Collection<Long>, at: Long)
+
     @Query("UPDATE categories SET isArchived = :archived WHERE id = :id")
     suspend fun setArchived(id: Long, archived: Boolean)
 

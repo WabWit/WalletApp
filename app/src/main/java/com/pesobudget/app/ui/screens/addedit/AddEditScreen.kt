@@ -199,6 +199,7 @@ fun AddEditScreen(
                                 ui = ui,
                                 onEdit = viewModel::edit,
                                 onCreateCategory = onCreateCategory,
+                                quickAmounts = true,
                                 dateAndTime = {
                                     DateAndTime(
                                         ui.form.dateTime,
@@ -354,6 +355,8 @@ internal fun TransactionFields(
     onCreateCategory: (CategoryType) -> Unit,
     dateAndTime: (@Composable () -> Unit)? = null,
     receipts: (@Composable () -> Unit)? = null,
+    /** Quick amount buttons on the amount, fee and split amounts; the preset editor has none. */
+    quickAmounts: Boolean = false,
 ) {
     val form = ui.form
     val errors = ui.errors
@@ -377,6 +380,7 @@ internal fun TransactionFields(
         onValueChange = { value -> onEdit { it.copy(amount = value) } },
         label = "Amount",
         rule = MoneyRule.POSITIVE,
+        showQuickAmounts = quickAmounts,
         textStyle = MaterialTheme.typography.displaySmall,
         error = errorIf(ValidationError.AmountNotPositive, "Enter an amount greater than zero"),
         modifier = Modifier.testTag("amount"),
@@ -433,9 +437,9 @@ internal fun TransactionFields(
     dateAndTime?.invoke()
 
     if (transfer) {
-        TransferFields(ui, onEdit)
+        TransferFields(ui, onEdit, quickAmounts)
     } else {
-        SplitFields(ui, onEdit, onCreateCategory)
+        SplitFields(ui, onEdit, onCreateCategory, quickAmounts)
     }
 
     OutlinedTextField(
@@ -607,6 +611,7 @@ private fun DateAndTime(
 private fun TransferFields(
     ui: AddEditUiState,
     onEdit: ((TransactionForm) -> TransactionForm) -> Unit,
+    quickAmounts: Boolean,
 ) {
     val form = ui.form
     MoneyField(
@@ -614,6 +619,7 @@ private fun TransferFields(
         onValueChange = { value -> onEdit { it.copy(fee = value) } },
         label = "Fee (optional)",
         rule = MoneyRule.NOT_NEGATIVE,
+        showQuickAmounts = quickAmounts,
         error = "Enter a fee of zero or more".takeIf { ValidationError.FeeInvalid in ui.errors },
         modifier = Modifier.testTag("fee"),
     )
@@ -658,6 +664,7 @@ private fun SplitFields(
     ui: AddEditUiState,
     onEdit: ((TransactionForm) -> TransactionForm) -> Unit,
     onCreateCategory: (CategoryType) -> Unit,
+    quickAmounts: Boolean,
 ) {
     val form = ui.form
     val errors = ui.errors
@@ -717,6 +724,7 @@ private fun SplitFields(
                         },
                         label = "Split amount",
                         rule = MoneyRule.POSITIVE,
+                        showQuickAmounts = quickAmounts,
                         error = "Enter an amount greater than zero"
                             .takeIf { ValidationError.SplitAmountNotPositive(index) in errors },
                         modifier = Modifier.testTag("split_amount_$index"),
@@ -787,9 +795,9 @@ private fun SplitFields(
     ui.splitDifference?.let { difference ->
         val total = MoneyExpression.centavos(form.amount) ?: 0
         Text(
-            "Allocated ${Money.format(total - difference)} of ${Money.format(total)}. " + when {
-                difference > 0 -> "${Money.format(difference)} left to allocate."
-                difference < 0 -> "${Money.format(-difference)} over."
+            "Allocated ${Money.formatVisible(total - difference)} of ${Money.formatVisible(total)}. " + when {
+                difference > 0 -> "${Money.formatVisible(difference)} left to allocate."
+                difference < 0 -> "${Money.formatVisible(-difference)} over."
                 else -> "Splits match."
             },
             color = if (difference == 0L) {

@@ -35,7 +35,11 @@ class BackupRepositoryTest {
     private suspend fun snapshot(from: TestRepositories = repo): BackupData {
         val dao = from.db.backupDao()
         return BackupData(
-            dao.wallets(), dao.categories(), dao.tags(), dao.transactions(), dao.splits(),
+            // A backup does not carry "last used" (recents start again after a restore).
+            dao.wallets().map { it.copy(lastUsedAt = null) },
+            dao.categories().map { it.copy(lastUsedAt = null) },
+            dao.tags().map { it.copy(lastUsedAt = null) },
+            dao.transactions(), dao.splits(),
             dao.splitTags(), dao.attachments(), dao.budgets(),
         )
     }

@@ -95,7 +95,7 @@ class MigrationTest {
             )
             val paid = db.backupDao().transactions().single()
             assertEquals("paid", paid.note)
-            assertEquals(7, db.openHelper.readableDatabase.version)
+            assertEquals(8, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
 
             val summary = repo.wallets.getAll().summary()
@@ -148,7 +148,7 @@ class MigrationTest {
             assertEquals(1L, db.backupDao().splits().single().walletId)
             assertFalse(db.backupDao().splits().single().excludedFromStatistics)
             assertEquals(mapOf("Bank" to 1_975_000L), repo.balancesByName())
-            assertEquals(7, db.openHelper.readableDatabase.version)
+            assertEquals(8, db.openHelper.readableDatabase.version)
             // The bucket this version held is gone with its table.
             assertFalse("savings_buckets" in tableNames(db))
 
@@ -192,7 +192,7 @@ class MigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(7, db.openHelper.readableDatabase.version)
+            assertEquals(8, db.openHelper.readableDatabase.version)
             assertFalse("savings_buckets" in tableNames(db))
             assertTrue(
                 tableNames(db).containsAll(
@@ -276,7 +276,7 @@ class MigrationTest {
         try {
             val repo = TestRepositories(db)
             val sqlite = db.openHelper.readableDatabase
-            assertEquals(7, sqlite.version)
+            assertEquals(8, sqlite.version)
 
             // Every split has the flag its transaction had; nothing else about it changed.
             assertEquals(
@@ -373,7 +373,7 @@ class MigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(7, db.openHelper.readableDatabase.version)
+            assertEquals(8, db.openHelper.readableDatabase.version)
             assertTrue(
                 tableNames(db).containsAll(
                     setOf("transaction_presets", "preset_splits", "preset_split_tag_cross_ref"),

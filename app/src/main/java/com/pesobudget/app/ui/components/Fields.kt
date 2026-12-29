@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -54,7 +55,9 @@ enum class MoneyRule { ANY, NOT_NEGATIVE, POSITIVE }
  * and when focus leaves the field its text becomes the evaluated amount.
  *
  * It emits the field followed by those helpers, so call it inside a column. [modifier] applies
- * to the text field itself. [rule] says which signs are acceptable.
+ * to the text field itself. [rule] says which signs are acceptable. With [showQuickAmounts],
+ * a row of fixed amounts follows the operators; tapping one replaces the whole text, unless the
+ * text ends in an operator, when it is the number that comes next.
  */
 @Composable
 fun MoneyField(
@@ -67,6 +70,7 @@ fun MoneyField(
     textStyle: TextStyle = LocalTextStyle.current,
     supportingText: String? = null,
     rule: MoneyRule = MoneyRule.ANY,
+    showQuickAmounts: Boolean = false,
 ) {
     // The cursor lives here so an operator button can insert at it; the caller holds only text.
     var typed by remember { mutableStateOf(TextFieldValue(value)) }
@@ -149,6 +153,35 @@ fun MoneyField(
             }
         }
     }
+    if (enabled && focused && showQuickAmounts) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (pesos in QUICK_AMOUNTS) {
+                FilledTonalButton(
+                    onClick = {
+                        // The number replaces what is there, as if it had been typed alone, so
+                        // no expression and no preview. Straight after an operator it is the
+                        // next number of that expression instead: 250+ then ₱100 is 250+100.
+                        val text = pesos.toString()
+                        val next = if (shown.text.lastOrNull()?.let { it in OPERATOR_ENDINGS } == true) {
+                            shown.text + text
+                        } else {
+                            text
+                        }
+                        change(TextFieldValue(next, TextRange(next.length)))
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("quick_amount_$pesos"),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
+                    Text(
+                        Money.formatVisible(pesos * 100L).removeSuffix(".00"),
+                        style = MaterialTheme.typography.titleMedium.tabularFigures(),
+                    )
+                }
+            }
+        }
+    }
     if (enabled && isExpression && evaluated != null) {
         Surface(
             shape = RoundedCornerShape(8.dp),
@@ -156,7 +189,7 @@ fun MoneyField(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             Text(
-                "= ${Money.format(evaluated)}",
+                "= ${Money.formatVisible(evaluated)}",
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelLarge.tabularFigures(),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -164,6 +197,12 @@ fun MoneyField(
         }
     }
 }
+
+/** The whole-peso amounts of the quick buttons: ₱50, ₱100, ₱500 and ₱1,000. */
+private val QUICK_AMOUNTS = listOf(50, 100, 500, 1000)
+
+/** What an expression can end with while it is waiting for its next number. */
+private const val OPERATOR_ENDINGS = "+-*/("
 
 /** What each operator button shows, how a screen reader names it, and what it types. */
 private val OPERATORS = listOf(

@@ -28,6 +28,7 @@ import com.pesobudget.app.domain.money.LedgerEntry
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.WalletBalance
 import com.pesobudget.app.domain.usecase.LedgerRules
+import com.pesobudget.app.domain.usecase.Recency
 import com.pesobudget.app.domain.usecase.SpendingWarning
 import com.pesobudget.app.domain.usecase.TransactionValidation
 import com.pesobudget.app.domain.usecase.ValidationError
@@ -101,10 +102,14 @@ data class AddEditUiState(
      * Archived wallets are offered only if this transaction already uses them, and debt
      * wallets are not offered for income.
      */
-    fun walletChoices(selected: Long?): List<WalletWithBalance> = wallets.filter {
-        (!it.wallet.isArchived || it.wallet.id == selected) &&
-            (form.type != TransactionType.INCOME || mayReceiveIncome(it))
-    }
+    fun walletChoices(selected: Long?): List<WalletWithBalance> = Recency.order(
+        wallets.filter {
+            (!it.wallet.isArchived || it.wallet.id == selected) &&
+                (form.type != TransactionType.INCOME || mayReceiveIncome(it))
+        },
+        lastUsedAt = { it.wallet.lastUsedAt },
+        name = { it.wallet.name },
+    )
 
     /** [current] switched to [type], dropping a wallet that the new type cannot use. */
     fun changeType(current: TransactionForm, type: TransactionType): TransactionForm {
@@ -135,9 +140,13 @@ data class AddEditUiState(
     fun categoryChoices(selected: Long?): List<CategoryWithTags> {
         val type =
             if (form.type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-        return categories.filter {
-            it.category.type == type && (!it.category.isArchived || it.category.id == selected)
-        }
+        return Recency.order(
+            categories.filter {
+                it.category.type == type && (!it.category.isArchived || it.category.id == selected)
+            },
+            lastUsedAt = { it.category.lastUsedAt },
+            name = { it.category.name },
+        )
     }
 
     /** Before and after balances of both sides of the transfer being entered. */
@@ -228,6 +237,8 @@ class AddEditViewModel(
             attachments = attachments,
         )
         handle[ORIGIN] = result.origin
+        // Remembered for the save, which counts the preset as used.
+        handle[USED_PRESET] = preset.preset.id
         return result.form
     }
 
@@ -358,6 +369,7 @@ class AddEditViewModel(
                 id = id.takeIf { it > 0 },
                 draft = current.toDraft(),
                 attachments = current.attachments.map { it.toRef() },
+                presetId = handle.get<Long>(USED_PRESET),
             ),
         )
         flags.update {
@@ -433,5 +445,6 @@ class AddEditViewModel(
         const val INITIAL = "initial"
         const val CAMERA = "camera_path"
         const val ORIGIN = "preset_origin"
+        const val USED_PRESET = "used_preset"
     }
 }

@@ -108,7 +108,7 @@ class SplitWalletMigrationTest {
         val db = AppDatabase.create(context)
         try {
             val repo = TestRepositories(db)
-            assertEquals(7, db.openHelper.readableDatabase.version)
+            assertEquals(8, db.openHelper.readableDatabase.version)
 
             // Every split starts in the wallet its transaction was in.
             assertEquals(

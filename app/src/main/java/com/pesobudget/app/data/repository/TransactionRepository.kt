@@ -13,6 +13,7 @@ import com.pesobudget.app.data.entity.SplitEntity
 import com.pesobudget.app.data.entity.SplitTagCrossRef
 import com.pesobudget.app.data.entity.TransactionEntity
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.domain.model.SplitDraft
 import com.pesobudget.app.data.entity.orderedSplits
 import com.pesobudget.app.data.entity.toLedgerEntry
 import com.pesobudget.app.domain.model.AppError
@@ -43,6 +44,8 @@ data class TransactionInput(
     val id: Long? = null,
     val draft: TransactionDraft,
     val attachments: List<AttachmentRef> = emptyList(),
+    /** The preset this new transaction was started from, if any; its use is remembered. */
+    val presetId: Long? = null,
 )
 
 /** Everything needed to undo a deletion. */
@@ -261,6 +264,8 @@ class TransactionRepository(
             dao.insertSplitTags(split.tagIds.map { SplitTagCrossRef(splitId, it) })
         }
 
+        markUsed(existing, walletId, toWalletId, splitWalletIds, splits, input.presetId, now)
+
         val kept = input.attachments.map { it.id }.toSet()
         for (old in existing?.attachments.orEmpty()) {
             if (old.id !in kept) {
@@ -279,6 +284,35 @@ class TransactionRepository(
             )
         }
         return Outcome.Success(id)
+    }
+
+    /**
+     * Remembers that the wallets, categories and tags of a saved transaction were just used, so
+     * pickers can put them first. Editing counts only what the edit newly brings in: changing a
+     * note does not make the wallet recent again. Never called by merely opening a picker.
+     */
+    private suspend fun markUsed(
+        existing: TransactionWithDetails?,
+        walletId: Long?,
+        toWalletId: Long?,
+        splitWalletIds: List<Long>,
+        splits: List<SplitDraft>,
+        presetId: Long?,
+        now: Long,
+    ) {
+        val wallets = (listOfNotNull(walletId, toWalletId) + splitWalletIds).toSet() -
+            existing?.let { e ->
+                (listOfNotNull(e.transaction.walletId, e.transaction.toWalletId) +
+                    e.splits.map { it.split.walletId }).toSet()
+            }.orEmpty()
+        val categories = splits.mapNotNull { it.categoryId }.toSet() -
+            existing?.splits.orEmpty().map { it.split.categoryId }.toSet()
+        val tags = splits.flatMap { it.tagIds }.toSet() -
+            existing?.splits.orEmpty().flatMap { s -> s.tags.map { it.id } }.toSet()
+        if (wallets.isNotEmpty()) db.walletDao().markUsed(wallets, now)
+        if (categories.isNotEmpty()) db.categoryDao().markUsed(categories, now)
+        if (tags.isNotEmpty()) db.tagDao().markUsed(tags, now)
+        if (existing == null && presetId != null) db.presetDao().markUsed(presetId, now)
     }
 
     /**

@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pesobudget.app.ui.components.LocalAppContainer
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.BudgetCard
 import com.pesobudget.app.ui.components.EmptyState
@@ -74,6 +77,7 @@ fun DashboardScreen(actions: DashboardActions) {
     ScreenScaffold(
         title = "Dashboard",
         actions = {
+            HideBalancesToggle()
             // Not shown until the setting has been read, so it never flashes the wrong way.
             (state as? LoadState.Ready)?.let {
                 CompactToggle(it.data.compact, viewModel::setCompact)
@@ -223,10 +227,22 @@ private fun LazyListScope.budgets(data: DashboardUiState, actions: DashboardActi
 }
 
 @Composable
+private fun HideBalancesToggle() {
+    val balances = LocalAppContainer.current.balances
+    IconButton(onClick = balances::toggle) {
+        Icon(
+            if (balances.hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            contentDescription = if (balances.hidden) "Show balances" else "Hide balances",
+        )
+    }
+}
+
+@Composable
 private fun CompactToggle(compact: Boolean, onChange: (Boolean) -> Unit) {
     IconButton(onClick = { onChange(!compact) }) {
         Icon(
-            if (compact) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            // Not an eye: the eye next to it hides balances.
+            if (compact) Icons.Outlined.UnfoldMore else Icons.Outlined.UnfoldLess,
             contentDescription = if (compact) {
                 "Show dashboard details"
             } else {

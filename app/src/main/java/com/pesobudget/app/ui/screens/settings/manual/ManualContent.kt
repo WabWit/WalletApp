@@ -45,13 +45,19 @@ object ManualContent {
             )
             p(
                 "The app opens in dark mode. Settings → Appearance changes the theme and has a " +
-                    "Compact dashboard switch.",
+                    "Compact dashboard switch (also the fold icon in the Dashboard's top bar).",
             )
             sub("The main screens")
             bullet(
                 "Dashboard: your available balance, a card for each wallet, savings, net " +
                     "worth, total debt, safe to spend, your custom totals, budgets and the " +
                     "latest transactions.",
+            )
+            bullet(
+                "Hide balances: the eye in the Dashboard's top bar replaces every amount in " +
+                    "the app with ₱•••••• until you tap it again. Amounts you are typing, and " +
+                    "dates, counts and percentages, stay visible. It is not saved: the app " +
+                    "starts with balances showing.",
             )
             bullet("History: every transaction, with search and filters.")
             bullet("Statistics: income, spending and charts for a period.")
@@ -82,6 +88,15 @@ object ManualContent {
                 "A wallet can be archived only when its balance is exactly zero. The app offers " +
                     "a transfer to bring the balance to zero first. Archived wallets leave the " +
                     "pickers, and History still shows their transactions, muted.",
+            )
+            bullet(
+                "Reconcile: when the wallet holds a different amount than the app shows, " +
+                    "open it in Settings, tap Reconcile and enter what you really have. The " +
+                    "difference is recorded as one transaction dated today, an income or " +
+                    "expense in a category called Adjustment (made the first time you need " +
+                    "it). It changes the balance and budgets like any transaction, but it is " +
+                    "left out of Statistics and carries the crossed eye in History. If the " +
+                    "amounts already match, nothing is recorded.",
             )
             sub("Debt wallets")
             p(
@@ -134,6 +149,19 @@ object ManualContent {
                     "under the field while it is selected. A chip shows what it comes to; " +
                     "that amount is what gets saved, rounded to the nearest centavo, and the " +
                     "field shows it once you move on.",
+            )
+            bullet(
+                "Quick amounts: while the amount, a transfer's fee or a split amount is " +
+                    "selected, buttons for ₱50, ₱100, ₱500 and ₱1,000 sit under the operators. " +
+                    "Tapping one puts that number in the field in place of what was there; " +
+                    "straight after an operator, as in 250+, it is the next number instead, " +
+                    "giving 250+100.",
+            )
+            bullet(
+                "Recent first: the wallet, category, tag and preset lists on the Add screen " +
+                    "show what you used most recently at the top, then everything you have " +
+                    "not used yet, A to Z. Only saving a transaction counts as using; " +
+                    "opening a list or choosing something does not move it.",
             )
             bullet("The date and time start at now. Change them for something that happened earlier.")
             bullet(

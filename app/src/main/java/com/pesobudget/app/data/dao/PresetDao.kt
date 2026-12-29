@@ -73,6 +73,9 @@ interface PresetDao {
     @Query("DELETE FROM transaction_presets WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("UPDATE transaction_presets SET lastUsedAt = :at WHERE id = :id")
+    suspend fun markUsed(id: Long, at: Long)
+
     @Query("UPDATE transaction_presets SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun setSortOrder(id: Long, sortOrder: Int)
 }

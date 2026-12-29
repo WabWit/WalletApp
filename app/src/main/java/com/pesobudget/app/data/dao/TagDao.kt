@@ -27,6 +27,9 @@ interface TagDao {
     @Update
     suspend fun update(tag: TagEntity)
 
+    @Query("UPDATE tags SET lastUsedAt = :at WHERE id IN (:ids)")
+    suspend fun markUsed(ids: Collection<Long>, at: Long)
+
     @Query("DELETE FROM tags WHERE id = :id")
     suspend fun delete(id: Long)
 }

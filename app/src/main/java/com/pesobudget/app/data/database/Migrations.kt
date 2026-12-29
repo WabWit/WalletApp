@@ -413,3 +413,16 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         )
     }
 }
+
+/**
+ * Version 8 remembers when each wallet, category, tag and preset was last used, so that pickers can
+ * put the recent ones first. A nullable column added in place; nothing is rebuilt or filled in,
+ * so everything starts as never used.
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        for (table in listOf("wallets", "categories", "tags", "transaction_presets")) {
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `lastUsedAt` INTEGER")
+        }
+    }
+}

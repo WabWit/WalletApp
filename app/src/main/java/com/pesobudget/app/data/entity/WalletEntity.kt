@@ -18,4 +18,6 @@ data class WalletEntity(
     val isArchived: Boolean = false,
     val sortOrder: Int = 0,
     val createdAt: Long,
+    /** When a saved transaction last used this wallet; null if none has. Orders pickers. */
+    val lastUsedAt: Long? = null,
 )
