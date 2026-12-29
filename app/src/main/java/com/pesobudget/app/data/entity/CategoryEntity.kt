@@ -15,4 +15,6 @@ data class CategoryEntity(
     val color: Long,
     val isArchived: Boolean = false,
     val sortOrder: Int = 0,
+    /** When a saved transaction last used this category; null if none has. Orders pickers. */
+    val lastUsedAt: Long? = null,
 )

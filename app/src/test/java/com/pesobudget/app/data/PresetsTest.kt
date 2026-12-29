@@ -544,6 +544,12 @@ class PresetsTest {
     }
 
     private suspend fun snapshotRows(): List<Any> = repo.db.backupDao().let {
-        listOf(it.wallets(), it.categories(), it.tags(), it.transactions(), it.splits(), it.splitTags())
+        listOf(
+            // A backup does not carry "last used" (recents start again after a restore).
+            it.wallets().map { w -> w.copy(lastUsedAt = null) },
+            it.categories().map { c -> c.copy(lastUsedAt = null) },
+            it.tags().map { t -> t.copy(lastUsedAt = null) },
+            it.transactions(), it.splits(), it.splitTags(),
+        )
     }
 }

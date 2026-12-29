@@ -3,7 +3,11 @@ package com.pesobudget.app.ui.screens.settings.wallets
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pesobudget.app.data.repository.ReconciliationRepository
 import com.pesobudget.app.data.repository.WalletRepository
+import com.pesobudget.app.data.repository.Reconciled
+import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.model.AppError
 import com.pesobudget.app.domain.model.Outcome
 import com.pesobudget.app.domain.model.WalletType
@@ -27,6 +31,7 @@ data class WalletEditUiState(
 class WalletEditViewModel(
     private val handle: SavedStateHandle,
     private val repository: WalletRepository,
+    private val reconciliation: ReconciliationRepository,
 ) : ViewModel() {
     private val id: Long = handle["id"] ?: -1L
     private val mutable = MutableStateFlow(WalletEditUiState(isEditing = id > 0))
@@ -114,6 +119,37 @@ class WalletEditViewModel(
         viewModelScope.launch {
             repository.unarchive(id)
             load()
+        }
+    }
+
+    /**
+     * Records the difference between the typed balance and the derived one. [onResult] gets
+     * what to tell the person, and whether that finishes the dialog (it does not for a typo or
+     * a refusal, which stay on screen for another try).
+     */
+    fun reconcile(actualText: String, onResult: (message: String, done: Boolean) -> Unit) {
+        val actual = MoneyExpression.centavos(actualText)
+        if (actual == null) {
+            onResult("Enter a valid amount.", false)
+            return
+        }
+        viewModelScope.launch {
+            when (val result = reconciliation.reconcile(id, actual)) {
+                is Outcome.Failure -> onResult(result.error.message, false)
+                is Outcome.Success -> {
+                    load()
+                    onResult(
+                        when (val done = result.value) {
+                            Reconciled.AlreadyMatches -> "Already matches"
+                            is Reconciled.Adjusted -> {
+                                val kind = if (done.delta > 0) "income" else "expense"
+                                "Reconciled: recorded ${Money.format(kotlin.math.abs(done.delta))} as $kind"
+                            }
+                        },
+                        true,
+                    )
+                }
+            }
         }
     }
 

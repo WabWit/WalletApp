@@ -55,6 +55,8 @@ data class PresetEntity(
     val sortOrder: Int,
     val createdAt: Long,
     val updatedAt: Long,
+    /** When a transaction started from this preset was last saved; null if none was. */
+    val lastUsedAt: Long? = null,
 )
 
 /** One line of an expense or income preset. A transfer preset has none. */

@@ -14,11 +14,14 @@ import com.pesobudget.app.data.repository.DeletionManager
 import com.pesobudget.app.data.repository.Documents
 import com.pesobudget.app.data.repository.PreferencesRepository
 import com.pesobudget.app.data.repository.PresetRepository
+import com.pesobudget.app.data.repository.ReconciliationRepository
 import com.pesobudget.app.data.repository.SetupRepository
 import com.pesobudget.app.data.repository.StatsRepository
 import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
+import com.pesobudget.app.domain.money.MoneyMask
+import com.pesobudget.app.ui.components.BalanceVisibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +33,11 @@ class AppContainer(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val time = TimeSource()
+
+    /** In memory only: a new container, which is a cold start, shows balances again. */
+    val balances = BalanceVisibility().also { visibility ->
+        MoneyMask.isHidden = { visibility.hidden }
+    }
     private val database by lazy { AppDatabase.create(appContext) }
 
     val attachments = AttachmentStore(appContext)
@@ -47,6 +55,9 @@ class AppContainer(context: Context) {
     val budgets by lazy { BudgetRepository(database, time) }
     val customTotals by lazy { CustomTotalRepository(database, time) }
     val presets by lazy { PresetRepository(database, time) }
+    val reconciliation by lazy {
+        ReconciliationRepository(database, wallets, categories, transactions, time)
+    }
     val stats by lazy { StatsRepository(database) }
     val setup by lazy { SetupRepository(database, wallets, categories) }
     val deletions by lazy { DeletionManager(transactions, scope) }

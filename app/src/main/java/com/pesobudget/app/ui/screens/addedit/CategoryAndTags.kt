@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.pesobudget.app.data.entity.CategoryWithTags
+import com.pesobudget.app.domain.usecase.Recency
 import com.pesobudget.app.ui.components.DropdownField
 import com.pesobudget.app.ui.components.IconBadge
 import com.pesobudget.app.ui.components.IconCatalog
@@ -61,7 +62,7 @@ fun CategoryAndTags(
             .fillMaxWidth()
             .testTag(tag),
     )
-    val tags = selected?.tags.orEmpty()
+    val tags = Recency.order(selected?.tags.orEmpty(), { it.lastUsedAt }, { it.name })
     if (tags.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (tag in tags) {

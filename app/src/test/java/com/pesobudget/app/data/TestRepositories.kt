@@ -11,6 +11,7 @@ import com.pesobudget.app.data.repository.CategoryRepository
 import com.pesobudget.app.data.repository.CsvRepository
 import com.pesobudget.app.data.repository.CustomTotalRepository
 import com.pesobudget.app.data.repository.PresetRepository
+import com.pesobudget.app.data.repository.ReconciliationRepository
 import com.pesobudget.app.data.repository.SetupRepository
 import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.TransactionInput
@@ -41,6 +42,7 @@ class TestRepositories(val db: AppDatabase = TestData.database()) {
     val csv = CsvRepository(db, store, time)
     val customTotals = CustomTotalRepository(db, time)
     val presets = PresetRepository(db, time)
+    val reconciliation = ReconciliationRepository(db, wallets, categories, transactions, time)
     val backups = BackupRepository(db, store, time, context.cacheDir)
 
     fun at(dateTime: String): Long =

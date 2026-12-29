@@ -9,8 +9,15 @@ object Money {
 
     private val INPUT = Regex("""^(-)?\s*₱?\s*(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{0,2}))?$""")
 
-    /** Formats as `₱1,234.56`, or `-₱1,234.56` when negative. */
-    fun format(centavos: Long, showPlus: Boolean = false): String {
+    /**
+     * Formats as `₱1,234.56`, or `-₱1,234.56` when negative; `₱••••••` while amounts are hidden
+     * (see [MoneyMask]). For anything shown to the person, which is nearly everything.
+     */
+    fun format(centavos: Long, showPlus: Boolean = false): String =
+        if (MoneyMask.isHidden()) MoneyMask.MASKED else formatVisible(centavos, showPlus)
+
+    /** [format] that is never masked: for what the person is typing, like an expression's total. */
+    fun formatVisible(centavos: Long, showPlus: Boolean = false): String {
         val sign = when {
             centavos < 0 -> "-"
             showPlus && centavos > 0 -> "+"
@@ -23,6 +30,7 @@ object Money {
 
     /** Short whole-peso form for chart axes, e.g. `₱850`, `₱1.2K`, `₱3M`. Truncates. */
     fun formatAxis(centavos: Long): String {
+        if (MoneyMask.isHidden()) return MoneyMask.MASKED
         val pesos = abs(centavos / 100)
         val sign = if (centavos < 0 && pesos > 0) "-" else ""
         val (unit, suffix) = when {

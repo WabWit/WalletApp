@@ -221,6 +221,58 @@ at the end, to the nearest centavo, a half centavo going away from zero. A resul
   negative.
 - No schema, backup, CSV or balance change: the stored value is still centavos.
 
+### Quick amounts
+
+`MoneyField(showQuickAmounts = true)` adds a row of ₱50, ₱100, ₱500 and ₱1,000 buttons under the
+operator row (both show only while the field is focused). It is on for the Add screen's amount, a
+transfer's fee and each split amount; wallet initial balance, budget, filter amounts and the preset
+editor (which shares the Add screen's fields but passes `quickAmounts = false`) have none.
+
+- A tap puts the whole number in the field, as if it had been typed alone: no expression, no preview
+  chip. The one exception is text that ends in an operator (`+ - * / (`): there the amount is the
+  next number, so `250+` then ₱100 gives `250+100`.
+
+### Recents in pickers
+
+`lastUsedAt` (nullable `Long`) on `wallets`, `categories`, `tags` and `transaction_presets`. Saving a
+transaction (`TransactionRepository.write`, the only save path) stamps the wallets, categories and
+tags it uses; an edit stamps only what it newly brings in (so a changed note does not make anything
+recent); saving a new transaction that was started from a preset stamps that preset (the Add screen
+keeps the preset id in its saved state and passes it as `TransactionInput.presetId`). Opening a
+picker never writes. The wallet (including transfer From/To and split wallets), category, tag and
+preset pickers order by `Recency.order`: `lastUsedAt` newest first, never-used last, then name
+without regard to case. The selected item keeps its place. Settings lists, filters and Statistics
+keep their own orders. Backup JSON and CSV do not carry `lastUsedAt`, so it starts again after a
+restore.
+
+### Wallet reconciliation
+
+Settings → Wallets → a wallet → Reconcile asks for the actual balance (an in-screen prompt with a
+`MoneyField`, so quick math works). `ReconciliationRepository` computes `actual − derived balance`
+with the existing balance calculation and, when it is not zero, saves one ordinary transaction
+through `TransactionRepository.save`: income for a positive difference, expense for a negative
+one; one split in the "Adjustment" category of that type (created on first use, brought back if
+archived), `excludedFromStatistics = true`, dated now, note `Reconciliation: <wallet name>`. No
+balance is stored: the wallet's balance is simply right afterwards. A zero difference says
+"Already matches" and writes nothing, not even the categories. Rules still apply: income into a
+debt wallet or any change in an archived wallet is refused with the usual message.
+
+### Hide balances
+
+An eye in the Dashboard's top bar ("Hide balances" / "Show balances") masks every displayed amount
+as `₱••••••`. The state is `BalanceVisibility`, owned by `AppContainer`: in memory only, never in
+DataStore or saved state, so a cold start shows balances. `Money.format` and `Money.formatAxis` read
+it through `MoneyMask`, so any screen that formats while composing redraws when it flips; the two
+chart formatters and the preset summary lines are keyed on or computed from it for the same reason.
+
+- Masked: balances, totals, budget amounts, safe to spend, transaction rows, day totals,
+  Statistics figures and chart axes, filter chips, preset summaries, error messages and
+  accessibility descriptions of amounts.
+- Not masked: text in an input field, `Money.formatVisible` for what is typed (the `= ₱750.00` preview
+  and the split allocation line), dates, counts and percentages. CSV and backups use
+  `Money.toPlain`, which never masks.
+- The Dashboard's old "compact" toggle now uses a fold icon so the two are not both eyes.
+
 ### Debt wallets
 
 A wallet of type **Debt** records money you owe, and normally has a negative balance. The app
@@ -377,7 +429,7 @@ category, tag, type) apply to all of them except the budgets and the balances.
 The Dashboard shows the available balance, a row of wallet cards, the totals behind it (Savings, Net worth and Total debt), Safe to spend, *My totals*, the active budgets and the latest transactions.
 
 - **Wallet cards** sit under the available balance, one for each wallet that is not archived, in the order of the wallet list. A card shows the name, icon and balance as the wallet list does: a wallet's balance, a savings wallet's balance marked *Savings*, and a debt as `Owe ₱X`. Tapping a card opens the wallet editor, and *See all* at the end opens the wallet list. With no wallet there is no row. Balances are worked out from the transactions each time, not stored.
-- **Compact dashboard** keeps only the available balance, the wallet cards and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend, My totals and the budgets. The eye icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
+- **Compact dashboard** keeps only the available balance, the wallet cards and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend, My totals and the budgets. The fold icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
 
 ## Custom totals
 
@@ -402,7 +454,7 @@ A custom total is a named sum of wallet balances. It is worked out each time fro
 - **DataStore**: theme choice and whether onboarding is finished.
 - **Receipts**: private files under `files/receipts/`, with thumbnails in `receipts/thumbs/`.
 
-The database is at version 7. Older databases are upgraded in place: `MIGRATION_1_2` and
+The database is at version 8. Older databases are upgraded in place: `MIGRATION_1_2` and
 `MIGRATION_2_3` (which adds `transactions.excludedFromStatistics`, false for every existing
 row) are kept as they were. `MIGRATION_3_4` removes the table that version 2 added for a
 feature this app no longer has and adds the three custom totals tables. `MIGRATION_4_5` moves
@@ -414,7 +466,8 @@ and `preset_splits.walletId` start as the wallet of the transaction or preset th
 to, so no balance or statistic changes; `transactions.walletId` becomes optional and is cleared
 on expenses and income (a transfer keeps its source). `transactions`, `transaction_splits` and
 `preset_splits` are rebuilt for that, keeping their rows, ids, indices and receipts. An older build cannot open an upgraded database, so back up
-before installing a newer build if you may want to go back.
+before installing a newer build if you may want to go back. `MIGRATION_7_8` only adds the
+nullable `lastUsedAt` column to `wallets`, `categories`, `tags` and `transaction_presets`.
 
 A build writes its schema to `app/schemas/`. Commit that file, then for any later change raise
 the version and add a migration. There is no destructive fallback.

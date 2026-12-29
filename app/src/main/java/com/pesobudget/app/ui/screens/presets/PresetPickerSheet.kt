@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.usecase.Recency
 import com.pesobudget.app.ui.components.EmptyState
 import com.pesobudget.app.ui.components.LocalAppContainer
 
@@ -82,7 +83,8 @@ fun PresetPickerSheet(
                     onAction = onCreate,
                 )
                 else -> LazyColumn {
-                    items(list, key = { it.id }) { item ->
+                    // Recently used first here; Settings → Presets keeps the order set by hand.
+                    items(Recency.order(list, { it.lastUsedAt }, { it.name }), key = { it.id }) { item ->
                         ListItem(
                             headlineContent = { Text(item.name) },
                             supportingContent = { Text(item.summary) },

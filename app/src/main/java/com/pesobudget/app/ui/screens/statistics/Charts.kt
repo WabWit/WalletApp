@@ -45,6 +45,7 @@ import com.patrykandpatrick.vico.core.cartesian.data.columnSeries
 import com.patrykandpatrick.vico.core.cartesian.layer.ColumnCartesianLayer
 import com.pesobudget.app.data.dao.CategoryTotal
 import com.pesobudget.app.domain.money.Money
+import com.pesobudget.app.domain.money.MoneyMask
 import com.pesobudget.app.domain.usecase.StatsMath
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.theme.tabularFigures
@@ -138,7 +139,9 @@ fun AmountBarChart(
         // A label can briefly lag behind new data; Vico rejects empty strings.
         CartesianValueFormatter { _, x, _ -> labels.getOrNull(x.toInt()) ?: " " }
     }
-    val yFormatter = remember {
+    // Read while composing, so hiding balances replaces the axis labels as well.
+    val hidden = MoneyMask.isHidden()
+    val yFormatter = remember(hidden) {
         CartesianValueFormatter { _, y, _ -> Money.formatAxis(y.toLong()) }
     }
     val spacing = ((labels.size + maxLabels - 1) / maxLabels).coerceAtLeast(1)

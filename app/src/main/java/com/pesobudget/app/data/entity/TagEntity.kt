@@ -23,4 +23,6 @@ data class TagEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val categoryId: Long,
     @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    /** When a saved transaction last used this tag; null if none has. Orders pickers. */
+    val lastUsedAt: Long? = null,
 )
