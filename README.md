@@ -153,6 +153,7 @@ domain  plain Kotlin with no Android imports: money, periods, rules, CSV
 | `ui.theme` | Colours, typography, theme |
 | `ui.components` | Shared composables and loading, empty and error states |
 | `ui.screens` | `onboarding`, `dashboard`, `addedit`, `history`, `statistics`, `settings` (`wallets`, `categories`, `budgets`, `data`) |
+| `widget` | The home-screen widget: provider, views, figures and the update trigger |
 
 ## Money rules
 
@@ -443,6 +444,24 @@ The Dashboard shows the available balance, a row of wallet cards, the totals beh
 - **Wallet cards** sit under the available balance, one for each wallet that is not archived, in the order of the wallet list. A card shows the name, icon and balance as the wallet list does: a wallet's balance, a savings wallet's balance marked *Savings*, and a debt as `Owe ₱X`. Tapping a card opens the wallet editor, and *See all* at the end opens the wallet list. With no wallet there is no row. Balances are worked out from the transactions each time, not stored.
 - **Compact dashboard** keeps only the available balance, the wallet cards and the latest transactions. It leaves out Savings, Net worth, Total debt, Safe to spend, My totals and the budgets. The fold icon in the Dashboard's top bar and the *Compact dashboard* switch in Settings → Appearance are the same setting, which is kept across restarts. It is off by default.
 
+## Home-screen widget
+
+- `BalanceWidgetProvider` (`widget` package) is a classic `AppWidgetProvider` with RemoteViews
+  (`res/layout/widget.xml`, `res/xml/widget_info.xml`, 2×1, `updatePeriodMillis` 1800000), labelled
+  "PesoBudget" in the manifest. No configuration activity, no permission.
+- It shows Available and Safe to spend with the dashboard's own calls: `WalletRepository.observeAll()`
+  summarised (`BalanceSummary.available`) and `SafeToSpend.calculate(available, active budgets'
+  progress)`. Figures are always shown unmasked (`Money.formatVisible`): hiding balances is in
+  memory in the open app and is never kept for the widget.
+- The work runs in a coroutine under `goAsync()`. Past one second, or on any error, the widget says
+  "Open app to refresh" with a refresh arrow. With no wallet that is not archived it says "Add your
+  first wallet". The whole widget opens the app on the dashboard (`MainActivity.EXTRA_DESTINATION`,
+  `NEW_TASK | CLEAR_TOP`).
+- `WidgetUpdater` observes the Room tables behind the figures (`transactions`,
+  `transaction_splits`, `wallets`, `categories`, `budgets`) and, when a widget is placed, sends
+  `ACTION_WIDGET_REFRESH` to the provider. Every save, edit, deletion, undo, import, restore,
+  reconciliation and settings screen goes through those tables, so none has to remember to call it.
+
 ## Custom totals
 
 A custom total is a named sum of wallet balances. It is worked out each time from the same balances the wallet list shows; nothing about it is stored except its name, its rule and its order.
@@ -652,6 +671,17 @@ replaced in one transaction, and existing receipt files are only changed after i
   the app offers a pre-filled transfer. Edits or deletions that would change an archived
   wallet's balance are blocked.
 - Archived wallets are hidden from pickers and filters; history still shows them, muted.
+- History has three view modes, `HistoryViewMode` (grouped, expanded, calendar; default grouped),
+  kept in the string key `history_view_mode`. A DataStore key cannot change type, so the older
+  boolean `history_expanded` stays: it is the fallback when the new key was never written and it
+  remembers the list mode the calendar returns to (`historyExpanded` is that list mode).
+- The calendar replaces the list with a month grid (Monday first). Day nets come from
+  `observeExpandedDailyNet` over the History filter, so they count each split once, include
+  splits hidden from statistics, and give a transfer-only day a net of 0. A day without a matching
+  transaction has no entry and shows nothing. A date range in the filter greys out and disables
+  the days outside it. The picked day's rows are a second paged query over the same filter with
+  the date range replaced by that day, drawn with the grouped view's row. Month and picked day
+  live in the `SavedStateHandle`; moving to another month drops the picked day.
 - History has a grouped and an expanded view (`historyExpanded` in DataStore, default grouped).
   Expanded lists one row per split of an expense or income, newest first and in the order the
   splits were entered, and no row for the transaction; a transfer is one row. Every filter and

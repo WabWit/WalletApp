@@ -59,8 +59,16 @@ object ManualContent {
                     "dates, counts and percentages, stay visible. It is not saved: the app " +
                     "starts with balances showing.",
             )
-            bullet("History: every transaction, with search and filters.")
+            bullet("History: every transaction, with search and filters, as a list or a calendar.")
             bullet("Statistics: income, spending and charts for a period.")
+            bullet(
+                "Home-screen widget: add PesoBudget from your launcher's widgets for your " +
+                    "available balance and safe to spend at a glance. It always shows the real " +
+                    "figures, whether or not balances are hidden in the app. It updates when " +
+                    "your data changes and every 30 minutes, and tapping it opens the " +
+                    "Dashboard. If the figures cannot be read at once it says Open app to " +
+                    "refresh, and with no wallet yet it says Add your first wallet.",
+            )
             bullet("Settings: wallets, categories, budgets, presets, custom totals, data and this manual.")
             bullet(
                 "The round + button in the middle adds a transaction. Pressing and holding it " +
@@ -509,6 +517,18 @@ object ManualContent {
                     "every split of an expense or income as a row of its own, titled by its " +
                     "category and then the note, and the transaction itself is not listed. A " +
                     "transfer stays one row. The choice is remembered.",
+            )
+            bullet(
+                "The calendar button next to it shows a month as a grid, Monday first, in " +
+                    "place of the list. Each day shows what happened on it, income minus " +
+                    "expense, in green or red; a day with no matching transaction shows no " +
+                    "number, and a day that nets to nothing shows ₱0. The search and filters " +
+                    "apply, and a split hidden from statistics still counts, since the calendar " +
+                    "shows what happened. Use the arrows to change month and Today to come " +
+                    "back to this one. If a date range is set, days outside it are greyed out " +
+                    "and cannot be tapped. Tap a day to list its transactions under the grid, " +
+                    "tap it again to close the list. The button then switches back to the " +
+                    "list you were using, and the choice is remembered.",
             )
             bullet(
                 "In expanded, search and filters look at one split at a time: filter by a " +

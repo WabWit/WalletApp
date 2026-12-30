@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.pesobudget.app.domain.model.FilterDateRange
+import com.pesobudget.app.domain.model.HistoryViewMode
 import com.pesobudget.app.domain.model.STATS_DEFAULT_RANGE
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.ThemeMode
@@ -39,12 +40,36 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[DASHBOARD_COMPACT] = compact }
     }
 
-    /** Whether History lists every split of a transaction as a row of its own. */
-    val historyExpanded: Flow<Boolean> =
-        preferences.map { it[HISTORY_EXPANDED] ?: false }.distinctUntilChanged()
+    /**
+     * How History is shown. Read from [HISTORY_VIEW_MODE]; where that was never written the
+     * older on/off choice of [HISTORY_EXPANDED] decides, so nobody's setting is lost.
+     */
+    val historyViewMode: Flow<HistoryViewMode> = preferences.map { stored ->
+        HistoryViewMode.entries.find { it.name == stored[HISTORY_VIEW_MODE] }
+            ?: if (stored[HISTORY_EXPANDED] == true) HistoryViewMode.EXPANDED else HistoryViewMode.GROUPED
+    }.distinctUntilChanged()
+
+    /**
+     * Whether History lists every split of a transaction as a row of its own. In the calendar
+     * this is the list mode the view returns to, and the one the chosen day's rows use.
+     */
+    val historyExpanded: Flow<Boolean> = preferences.map { stored ->
+        when (HistoryViewMode.entries.find { it.name == stored[HISTORY_VIEW_MODE] }) {
+            HistoryViewMode.EXPANDED -> true
+            HistoryViewMode.GROUPED -> false
+            else -> stored[HISTORY_EXPANDED] ?: false
+        }
+    }.distinctUntilChanged()
+
+    suspend fun setHistoryViewMode(mode: HistoryViewMode) {
+        store.edit {
+            it[HISTORY_VIEW_MODE] = mode.name
+            if (mode != HistoryViewMode.CALENDAR) it[HISTORY_EXPANDED] = mode == HistoryViewMode.EXPANDED
+        }
+    }
 
     suspend fun setHistoryExpanded(expanded: Boolean) {
-        store.edit { it[HISTORY_EXPANDED] = expanded }
+        setHistoryViewMode(if (expanded) HistoryViewMode.EXPANDED else HistoryViewMode.GROUPED)
     }
 
     /**
@@ -115,6 +140,7 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val THEME = stringPreferencesKey("theme_mode")
         val DASHBOARD_COMPACT = booleanPreferencesKey("dashboard_compact")
         val HISTORY_EXPANDED = booleanPreferencesKey("history_expanded")
+        val HISTORY_VIEW_MODE = stringPreferencesKey("history_view_mode")
         val STATS_RANGE = stringPreferencesKey("stats_range")
         val STATS_FILTER = stringPreferencesKey("stats_filter")
         val HISTORY_FILTER = stringPreferencesKey("history_filter")

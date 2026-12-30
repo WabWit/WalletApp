@@ -10,5 +10,6 @@ class PesoBudgetApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.cleanUpOrphanedFiles()
+        container.watchForWidgetUpdates()
     }
 }

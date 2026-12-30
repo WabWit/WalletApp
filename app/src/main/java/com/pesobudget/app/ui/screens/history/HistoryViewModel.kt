@@ -20,6 +20,8 @@ import com.pesobudget.app.data.repository.TimeSource
 import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.data.repository.WalletWithBalance
+import com.pesobudget.app.domain.model.FilterDateRange
+import com.pesobudget.app.domain.model.HistoryViewMode
 import com.pesobudget.app.domain.model.Outcome
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -152,6 +155,83 @@ class HistoryViewModel(
         .catch { emit(emptyMap()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** How History is shown; the calendar replaces the list. */
+    val viewMode = preferences.historyViewMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryViewMode.GROUPED)
+
+    /** Switches to the calendar, or back to the list mode that was in use before it. */
+    fun toggleCalendar() {
+        viewModelScope.launch {
+            val back = if (expanded.value) HistoryViewMode.EXPANDED else HistoryViewMode.GROUPED
+            preferences.setHistoryViewMode(
+                if (viewMode.value == HistoryViewMode.CALENDAR) back else HistoryViewMode.CALENDAR,
+            )
+        }
+    }
+
+    /** The first day of the month the calendar shows, as an epoch day. */
+    val month = handle.getStateFlow(MONTH, firstOfMonth(time.today().date).toEpochDay())
+
+    /** The day picked in the calendar, as an epoch day; null when none is. */
+    val selectedDay = handle.getStateFlow<Long?>(SELECTED_DAY, null)
+
+    fun showMonth(delta: Int) {
+        val next = LocalDate.ofEpochDay(month.value).plusMonths(delta.toLong())
+        moveTo(firstOfMonth(next))
+    }
+
+    fun showToday() = moveTo(firstOfMonth(time.today().date))
+
+    private fun moveTo(first: LocalDate) {
+        if (first.toEpochDay() == month.value) return
+        handle[MONTH] = first.toEpochDay()
+        handle[SELECTED_DAY] = null as Long?
+    }
+
+    /** Picks a day, or, picked again, lets go of it. */
+    fun selectDay(date: LocalDate) {
+        val day = date.toEpochDay()
+        handle[SELECTED_DAY] = if (selectedDay.value == day) null else day
+    }
+
+    /**
+     * What happened on each day, under the filters of History: one entry per day with a matching
+     * transaction, whether or not it is hidden from statistics. Weeks play no part here.
+     */
+    val calendarNets = request
+        .flatMapLatest { (filter, today, _) ->
+            transactions.observeExpandedDailyNet(filter, today, CALENDAR_FIRST_DAY)
+        }
+        .catch { emit(emptyMap()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** The days the date range of the filters allows; null when it is any time. */
+    val calendarRange = request
+        .map { (filter, today, _) ->
+            filter.dateRange.selection()?.resolve(today.date, CALENDAR_FIRST_DAY)
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The rows of the picked day, under the same filters apart from the date range. */
+    val dayItems: Flow<PagingData<HistoryItem.Row>> = combine(request, selectedDay, ::Pair)
+        .flatMapLatest { (current, day) ->
+            if (day == null) return@flatMapLatest flowOf(PagingData.empty<HistoryItem.Row>())
+            val date = LocalDate.ofEpochDay(day)
+            val filter = current.filter.copy(dateRange = FilterDateRange.Custom(date, date))
+            val rows: Flow<PagingData<HistoryItem.Row>> = if (current.expanded) {
+                transactions.pagedExpanded(filter, current.today, CALENDAR_FIRST_DAY).map { page ->
+                    page.map { it.toRow(date) }
+                }
+            } else {
+                transactions.paged(filter, current.today, CALENDAR_FIRST_DAY).map { page ->
+                    page.map { HistoryItem.Row(it, date) }
+                }
+            }
+            rows
+        }
+        .cachedIn(viewModelScope)
+
     val options = combine(wallets.observeAll(), categories.observeAll()) { w, c -> FilterOptions(w, c) }
         .catch { emit(FilterOptions()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FilterOptions())
@@ -260,6 +340,8 @@ class HistoryViewModel(
 
     private companion object {
         const val FORM = "filter"
+        const val MONTH = "calendar_month"
+        const val SELECTED_DAY = "calendar_day"
         const val SEARCH_DELAY = 200L
     }
 }
@@ -281,3 +363,5 @@ private fun ExpandedRow.toRow(date: LocalDate): HistoryItem.Row {
     }
     return HistoryItem.Row(one, date, splitId = id, title = title)
 }
+
+private fun firstOfMonth(date: LocalDate): LocalDate = date.withDayOfMonth(1)
