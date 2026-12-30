@@ -133,6 +133,8 @@ fun StatisticsScreen(onEdit: (Long) -> Unit) {
                 }
                 StatsSection("Wallet comparison", "section_wallets")
                 Balances(data)
+                StatsSection("Net worth", "section_networth")
+                NetWorthCard(data, formats)
             }
             val hiddenSplits = data.hidden.hiddenSplits()
             if (showHidden && hiddenSplits.isNotEmpty()) {
@@ -536,6 +538,41 @@ private fun Balances(data: StatisticsUiState) {
                     WalletBalanceText(item.wallet.type, item.balance)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Net worth at the end of each day or month of the period, over every wallet. Only the period
+ * applies; the filters above leave it alone, and the subtitle says so.
+ */
+@Composable
+private fun NetWorthCard(data: StatisticsUiState, formats: Formats) {
+    val netWorth = data.netWorth
+    val trend = netWorth.trend
+    val daily = trend.granularity == TrendGranularity.DAY
+    ChartCard("Net worth") {
+        Text(
+            "All wallets · range only",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("networth_subtitle"),
+        )
+        if (netWorth.isEmpty) {
+            ChartEmpty("No data in this range")
+        } else {
+            val labels = trend.points.map {
+                if (daily) formats.shortDay(it.start) else formats.month(it.start)
+            }
+            val last = trend.points.last()
+            val summary = "${Money.format(last.total)} at the end of ${labels.last()}"
+            AmountBarChart(
+                values = trend.points.map { it.total },
+                labels = labels,
+                maxLabels = if (daily) 5 else 4,
+                description = "Net worth chart. $summary",
+            )
+            Text(summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("networth_summary"))
         }
     }
 }

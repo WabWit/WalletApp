@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.pesobudget.app.data.entity.CategoryWithTags
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.domain.model.CategoryType
+import com.pesobudget.app.data.repository.TagBreakdown
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.ui.components.Formats
@@ -67,6 +69,7 @@ import com.pesobudget.app.domain.model.StatsTypeFilter
 import com.pesobudget.app.ui.components.AmountText
 import com.pesobudget.app.ui.components.CappedFontScale
 import com.pesobudget.app.ui.theme.LocalStatusColors
+import com.pesobudget.app.ui.theme.tabularFigures
 
 /**
  * The totals of what the filters let through, at the top of Statistics while any is set.
@@ -129,9 +132,42 @@ internal fun FilteredTotalCard(data: StatisticsUiState, onClear: () -> Unit) {
         line("Splits") {
             Text(excluded.count.toString(), Modifier.testTag("excluded_count"), color = muted)
         }
+        data.statistics.tagBreakdown?.let { TagBreakdownSection(it, muted) }
         TextButton(
             onClick = onClear,
             modifier = Modifier.heightIn(min = 48.dp).testTag("clear_filters_card"),
         ) { Text("Clear filters") }
+    }
+}
+
+/** Per tag, for the splits the filters let through; shown only while a category filter is on. */
+@Composable
+private fun TagBreakdownSection(breakdown: TagBreakdown, muted: Color) {
+    Text(
+        "By tag",
+        style = MaterialTheme.typography.labelLarge,
+        color = muted,
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() }.testTag("by_tag_title"),
+    )
+    if (!breakdown.hasTags) {
+        Text(
+            "No tags in this view",
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+            modifier = Modifier.testTag("by_tag_empty"),
+        )
+    }
+    breakdown.lines.forEach { line ->
+        Text(
+            if (line.tagId == null) {
+                "${TagBreakdown.UNTAGGED}: ${Money.format(line.total)}"
+            } else {
+                "Tag ${line.name}: ${Money.format(line.total)}"
+            },
+            style = MaterialTheme.typography.bodyMedium.tabularFigures(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(if (line.tagId == null) "by_tag_untagged" else "by_tag_${line.tagId}"),
+        )
     }
 }

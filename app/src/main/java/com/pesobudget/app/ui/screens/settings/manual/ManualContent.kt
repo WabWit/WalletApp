@@ -413,7 +413,11 @@ object ManualContent {
                     "expense and net of what passes, how many splits that is, and how many " +
                     "matching splits are hidden from statistics. Below them, in grey, " +
                     "Excluded by filter gives the same figures for what the filters leave out " +
-                    "of the same period, so the two together are everything in it. The card " +
+                    "of the same period, so the two together are everything in it. While a " +
+                    "category is filtered, By tag lists what each tag on those splits adds " +
+                    "up to, biggest first, with an Untagged line for splits that have none " +
+                    "(a split with two tags counts for both, so the lines can add up to more " +
+                    "than the total). Hidden splits are not in it. The card " +
                     "also shows when the date range is not the default, and Clear filters " +
                     "then puts the range back to This month. Every figure and chart below " +
                     "follows the filters, including the comparison with the previous period and " +
@@ -472,6 +476,14 @@ object ManualContent {
             bullet(
                 "Current wallet balances: a comparison of today's balances. The period does " +
                     "not change it.",
+            )
+            sub("Net worth")
+            bullet(
+                "Net worth: a chart of what all your wallets added up to at the end of each " +
+                    "day (or month, for long periods) of the chosen period, archived wallets " +
+                    "included. Only the period applies: the filters leave it alone, which the " +
+                    "line \"All wallets · range only\" says. If the period includes today, the " +
+                    "last bar is your net worth now. Days that have not come yet are not shown.",
             )
         },
         section("History") {

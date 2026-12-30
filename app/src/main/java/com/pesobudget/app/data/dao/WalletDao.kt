@@ -61,6 +61,10 @@ interface WalletDao {
     @Query(WALLETS_WITH_TOTALS)
     suspend fun getWithTotals(): List<WalletWithTotals>
 
+    /** Every wallet, archived included, to follow as it changes. */
+    @Query("SELECT * FROM wallets ORDER BY sortOrder, id")
+    fun observeEntities(): Flow<List<WalletEntity>>
+
     @Query("SELECT * FROM wallets ORDER BY sortOrder, id")
     suspend fun getAll(): List<WalletEntity>
 

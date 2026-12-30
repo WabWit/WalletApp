@@ -27,6 +27,7 @@ import com.pesobudget.app.domain.period.StatsWindow
 import com.pesobudget.app.domain.period.RangePreset
 import com.pesobudget.app.domain.period.RangeSelection
 import com.pesobudget.app.domain.usecase.BudgetHealth
+import com.pesobudget.app.domain.usecase.NetWorthTrend
 import com.pesobudget.app.domain.usecase.StatsMath
 import com.pesobudget.app.domain.period.PeriodLabels
 import com.pesobudget.app.data.repository.PreferencesRepository
@@ -100,6 +101,8 @@ data class StatisticsUiState(
     val categories: List<CategoryWithTags> = emptyList(),
     /** The transaction that starts the period, when one is chosen and still exists. */
     val anchor: AnchorInfo? = null,
+    /** Net worth over [range]; every wallet, and no filter but the range applies. */
+    val netWorth: NetWorthTrend = NetWorthTrend.EMPTY,
 ) {
     /**
      * Anything but the default period and no filter is narrowing what is shown: the Filtered
@@ -231,9 +234,13 @@ class StatisticsViewModel(
             stats.observe(window, today.zone, narrowed.filter),
             wallets.observeAll(),
             stats.hidden(window, narrowed.filter),
-            budgets.observeStatuses(),
-            categories.observeAll(),
-        ) { statistics, walletList, hidden, budgetList, categoryList ->
+            combine(
+                budgets.observeStatuses(),
+                categories.observeAll(),
+                stats.observeNetWorth(window.range, today.zone, now),
+            ) { budgetList, categoryList, netWorth -> Triple(budgetList, categoryList, netWorth) },
+        ) { statistics, walletList, hidden, extras ->
+            val (budgetList, categoryList, netWorth) = extras
             StatisticsUiState(
                 filter = current,
                 range = window.range,
@@ -247,6 +254,7 @@ class StatisticsViewModel(
                 periodLabel = label,
                 today = today.date,
                 anchor = anchor,
+                netWorth = netWorth,
             )
         }
     }

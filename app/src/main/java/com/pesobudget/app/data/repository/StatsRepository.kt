@@ -4,13 +4,21 @@ import com.pesobudget.app.data.dao.CategoryTotal
 import com.pesobudget.app.data.dao.PeriodTotals
 import com.pesobudget.app.data.dao.SplitCounts
 import com.pesobudget.app.data.dao.StatsQuery
+import com.pesobudget.app.data.dao.TagTotal
+import com.pesobudget.app.data.dao.UntaggedTotal
 import com.pesobudget.app.data.database.AppDatabase
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.domain.model.EffectiveRange
 import com.pesobudget.app.domain.model.TransactionFilter
 import com.pesobudget.app.domain.model.TransactionType
+import com.pesobudget.app.domain.money.DatedLedgerEntry
+import com.pesobudget.app.domain.money.LedgerEntry
+import com.pesobudget.app.domain.money.WalletAmount
+import com.pesobudget.app.domain.money.WalletOpening
 import com.pesobudget.app.domain.period.DateRange
 import com.pesobudget.app.domain.period.StatsWindow
+import com.pesobudget.app.domain.usecase.NetWorth
+import com.pesobudget.app.domain.usecase.NetWorthTrend
 import com.pesobudget.app.domain.usecase.SplitSummary
 import com.pesobudget.app.domain.usecase.StatsMath
 import com.pesobudget.app.domain.usecase.TimedAmount
@@ -19,8 +27,13 @@ import com.pesobudget.app.domain.usecase.TrendGranularity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import java.time.ZoneId
+
+/** Wallets' opening balances and dated entries: all that balances at any date come from. */
+data class Ledger(val wallets: List<WalletOpening>, val entries: List<DatedLedgerEntry>)
 
 /**
  * The visible income and expense splits of the window that a filter does not let through: all of
@@ -31,6 +44,34 @@ data class ExcludedTotals(val income: Long, val expense: Long, val count: Int) {
 
     companion object {
         val NONE = ExcludedTotals(0, 0, 0)
+    }
+}
+
+/** One line of the by-tag breakdown: a tag, or (with a null [tagId]) the splits with none. */
+data class TagLine(val tagId: Long?, val name: String, val total: Long)
+
+/** What the splits of the filtered set add up to per tag, biggest first. */
+data class TagBreakdown(val lines: List<TagLine>) {
+    /** At least one tag (not just "Untagged") is on a split of the filtered set. */
+    val hasTags: Boolean get() = lines.any { it.tagId != null }
+
+    companion object {
+        const val UNTAGGED = "Untagged"
+
+        /** [untagged] only gets a line when some split has no tag. */
+        fun of(tags: List<TagTotal>, untagged: UntaggedTotal): TagBreakdown {
+            val all = tags.map { TagLine(it.tagId, it.name, it.total) } +
+                listOfNotNull(
+                    if (untagged.count > 0) TagLine(null, UNTAGGED, untagged.total) else null,
+                )
+            return TagBreakdown(
+                all.sortedWith(
+                    compareByDescending<TagLine> { it.total }
+                        .thenBy { it.tagId == null }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+                ),
+            )
+        }
     }
 }
 
@@ -53,6 +94,8 @@ data class Statistics(
     val hiddenSplitCount: Int = 0,
     /** What the filter leaves out of the same window; nothing when it leaves nothing out. */
     val excluded: ExcludedTotals = ExcludedTotals.NONE,
+    /** Per tag, only while a category filter is on; null otherwise. */
+    val tagBreakdown: TagBreakdown? = null,
 ) {
     /** The period has income or expenses, and every split of every one of them is hidden. */
     val everythingHidden: Boolean
@@ -106,17 +149,27 @@ class StatsRepository(private val db: AppDatabase) {
                 hiddenSplitCount = hidden,
             )
         }
+        // By tag is only for a view narrowed to categories; otherwise nothing is read for it.
+        val tags: Flow<TagBreakdown?> = if (filter.categoryIds.isEmpty()) {
+            flowOf(null)
+        } else {
+            combine(
+                dao.observeTagTotals(StatsQuery.tagTotals(filter, current)),
+                dao.observeUntagged(StatsQuery.untagged(filter, current)),
+            ) { tagTotals, untagged -> TagBreakdown.of(tagTotals, untagged) }
+        }
         val everything = combine(
             dao.observeTotals(StatsQuery.totals(TransactionFilter(), current)),
             dao.observeSplitCounts(window.startMillis, window.endMillisExclusive),
-        ) { totals, counts -> totals to counts }
+            tags,
+        ) { totals, counts, breakdown -> Triple(totals, counts, breakdown) }
         return combine(
             spending,
             dao.observeCategoryTotals(StatsQuery.categoryTotals(filter, current, TransactionType.INCOME)),
             dao.observeAmounts(StatsQuery.amounts(filter, current, TransactionType.INCOME)),
             dao.observeTotals(StatsQuery.totals(filter, previous)),
             everything,
-        ) { stats, incomeCategories, incomes, previousTotals, (all, counts) ->
+        ) { stats, incomeCategories, incomes, previousTotals, (all, counts, breakdown) ->
             val amounts = incomes.map { TimedAmount(it.dateTime, it.type, it.amount) }
             val incomeSummary = StatsMath.summarize(incomes.map { it.amount }, range)
             stats.copy(
@@ -125,9 +178,45 @@ class StatsRepository(private val db: AppDatabase) {
                 incomeTrend = StatsMath.incomeTrend(amounts, range, zone),
                 incomeSummary = incomeSummary,
                 excluded = excluded(all, counts, stats, incomeSummary),
+                tagBreakdown = breakdown,
             )
         }.flowOn(Dispatchers.Default)
     }
+
+    /** Every wallet's opening balance and every transaction, as of now and changing. */
+    fun observeLedger(): Flow<Ledger> = combine(
+        db.walletDao().observeEntities(),
+        dao.observeLedgerTransactions(),
+        dao.observeLedgerSplits(),
+    ) { wallets, transactions, splits ->
+        val legs = splits.groupBy { it.transactionId }
+        Ledger(
+            wallets.map { WalletOpening(it.id, it.initialBalance) },
+            transactions.map { t ->
+                DatedLedgerEntry(
+                    t.dateTime,
+                    LedgerEntry(
+                        type = t.type,
+                        walletId = t.walletId,
+                        toWalletId = t.toWalletId,
+                        amount = t.amount,
+                        fee = t.feeAmount,
+                        feePayer = t.feePayer,
+                        legs = legs[t.id].orEmpty().map { WalletAmount(it.walletId, it.amount) },
+                    ),
+                )
+            },
+        )
+    }
+
+    /**
+     * Net worth over [range], from every wallet and every transaction. No filter applies: it is
+     * about the whole ledger, and only the range chooses the points.
+     */
+    fun observeNetWorth(range: DateRange, zone: ZoneId, nowMillis: Long): Flow<NetWorthTrend> =
+        observeLedger()
+            .map { NetWorth.trend(it.wallets, it.entries, range, zone, nowMillis) }
+            .flowOn(Dispatchers.Default)
 
     private fun excluded(
         all: PeriodTotals,
