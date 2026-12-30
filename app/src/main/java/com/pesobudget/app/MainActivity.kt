@@ -19,4 +19,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object {
+        /** Names the screen to open on; the widget sends the dashboard. */
+        const val EXTRA_DESTINATION = "destination"
+    }
 }

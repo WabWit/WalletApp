@@ -22,6 +22,7 @@ import com.pesobudget.app.data.repository.TransactionRepository
 import com.pesobudget.app.data.repository.WalletRepository
 import com.pesobudget.app.domain.money.MoneyMask
 import com.pesobudget.app.ui.components.BalanceVisibility
+import com.pesobudget.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +65,14 @@ class AppContainer(context: Context) {
     val csv by lazy { CsvRepository(database, attachments, time) }
     val backups by lazy { BackupRepository(database, attachments, time, appContext.cacheDir) }
     val documents = Documents(appContext.contentResolver)
+
+    /** Keeps the home-screen widget up to date with the data. */
+    val widgets = WidgetUpdater(appContext)
+
+    /** Starts watching the data for changes the widget has to show. */
+    fun watchForWidgetUpdates() {
+        widgets.watch(database.invalidationTracker)
+    }
 
     /** Clears receipts left behind by abandoned entries or interrupted deletions. */
     fun cleanUpOrphanedFiles() {

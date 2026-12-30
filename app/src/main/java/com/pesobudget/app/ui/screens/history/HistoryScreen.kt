@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
@@ -45,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +65,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
@@ -69,6 +75,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.pesobudget.app.data.entity.TransactionWithDetails
 import com.pesobudget.app.domain.model.HiddenFilter
+import com.pesobudget.app.domain.model.HistoryViewMode
 import com.pesobudget.app.domain.money.Money
 import com.pesobudget.app.domain.money.MoneyExpression
 import com.pesobudget.app.domain.period.RangePreset
@@ -106,6 +113,8 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     val shown by viewModel.shown.collectAsStateWithLifecycle()
     val expanded by viewModel.expanded.collectAsStateWithLifecycle()
+    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
+    val calendar = viewMode == HistoryViewMode.CALENDAR
     val items = viewModel.items.collectAsLazyPagingItems()
     var showFilters by rememberSaveable { mutableStateOf(false) }
     // The transaction being saved as a preset, and the name to start from.
@@ -133,14 +142,26 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
     ScreenScaffold(
         title = "History",
         actions = {
+            if (!calendar) {
+                IconButton(
+                    onClick = { viewModel.setExpanded(!expanded) },
+                    modifier = Modifier.testTag("history_expand_toggle"),
+                ) {
+                    if (expanded) {
+                        Icon(Icons.Outlined.UnfoldLess, contentDescription = "Group transactions")
+                    } else {
+                        Icon(Icons.Outlined.UnfoldMore, contentDescription = "Show splits separately")
+                    }
+                }
+            }
             IconButton(
-                onClick = { viewModel.setExpanded(!expanded) },
-                modifier = Modifier.testTag("history_expand_toggle"),
+                onClick = viewModel::toggleCalendar,
+                modifier = Modifier.testTag("history_calendar_toggle"),
             ) {
-                if (expanded) {
-                    Icon(Icons.Outlined.UnfoldLess, contentDescription = "Group transactions")
+                if (calendar) {
+                    Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = "List view")
                 } else {
-                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "Show splits separately")
+                    Icon(Icons.Outlined.CalendarMonth, contentDescription = "Calendar view")
                 }
             }
             IconButton(onClick = { showFilters = true }) {
@@ -189,6 +210,13 @@ fun HistoryScreen(onEdit: (Long) -> Unit, onAdd: () -> Unit) {
 
             val refresh = items.loadState.refresh
             when {
+                calendar -> CalendarContent(
+                    viewModel, onEdit, onSaveAsPreset = { id, name ->
+                        presetError = null
+                        presetStart = name
+                        presetFor = id
+                    },
+                )
                 total == 0 -> EmptyState(
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                     title = "No transactions yet",
@@ -320,6 +348,79 @@ private fun TransactionList(
             item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
     }
+}
+
+/** The calendar of History: a month of daily nets, and the rows of the day picked in it. */
+@Composable
+private fun CalendarContent(
+    viewModel: HistoryViewModel,
+    onEdit: (Long) -> Unit,
+    onSaveAsPreset: (id: Long, suggestedName: String) -> Unit,
+) {
+    val month by viewModel.month.collectAsStateWithLifecycle()
+    val selected by viewModel.selectedDay.collectAsStateWithLifecycle()
+    val nets by viewModel.calendarNets.collectAsStateWithLifecycle()
+    val range by viewModel.calendarRange.collectAsStateWithLifecycle()
+    val dayRows = viewModel.dayItems.collectAsLazyPagingItems()
+    val first = LocalDate.ofEpochDay(month)
+    val selectedDate = selected?.let(LocalDate::ofEpochDay)
+    val monthIsEmpty = nets.keys.none { it.year == first.year && it.month == first.month }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        MonthGrid(
+            month = first,
+            nets = nets,
+            allowed = range,
+            selected = selectedDate,
+            onPrevious = { viewModel.showMonth(-1) },
+            onNext = { viewModel.showMonth(1) },
+            onToday = viewModel::showToday,
+            onSelect = viewModel::selectDay,
+        )
+        if (selectedDate != null) {
+            val formats = rememberFormats()
+            DayHeader(selectedDate, nets[selectedDate], formats)
+            val refresh = dayRows.loadState.refresh
+            if (dayRows.itemCount == 0 && refresh is LoadState.NotLoading) {
+                MutedText("No transactions on this day", "cal_day_empty")
+            }
+            for (index in 0 until dayRows.itemCount) {
+                val item = dayRows[index] ?: continue
+                key(item.key) {
+                    SwipeableRow(
+                        item.details,
+                        onEdit,
+                        viewModel::delete,
+                        onShowInStatistics = {
+                            if (item.splitId == null) viewModel.showInStatistics(it)
+                            else viewModel.showSplitInStatistics(it, item.splitId)
+                        },
+                        onSaveAsPreset = onSaveAsPreset,
+                        title = item.title,
+                        tag = "row_${item.key}",
+                    )
+                }
+            }
+        }
+        if (monthIsEmpty) {
+            MutedText("No transactions this month", "cal_month_empty")
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun MutedText(text: String, tag: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .testTag(tag),
+    )
 }
 
 @Composable

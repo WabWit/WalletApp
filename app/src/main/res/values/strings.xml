@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PesoBudget</string>
+    <string name="widget_label">PesoBudget</string>
+    <string name="widget_description">Your available balance and what is safe to spend.</string>
+    <string name="widget_available">Available</string>
+    <string name="widget_safe_to_spend">Safe to spend</string>
+    <string name="widget_no_wallets">Add your first wallet</string>
+    <string name="widget_unavailable">Open app to refresh</string>
+    <string name="widget_refresh">Refresh</string>
 </resources>
