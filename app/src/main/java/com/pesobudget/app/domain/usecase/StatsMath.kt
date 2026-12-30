@@ -145,6 +145,14 @@ object StatsMath {
         return SplitSummary(total, perDay, largest, count)
     }
 
+    /** Charted by day up to [MAX_DAILY_DAYS] days, by month beyond that. */
+    fun granularityFor(range: DateRange): TrendGranularity =
+        if (ChronoUnit.DAYS.between(range.start, range.endExclusive) <= MAX_DAILY_DAYS) {
+            TrendGranularity.DAY
+        } else {
+            TrendGranularity.MONTH
+        }
+
     /** Expense totals with a point for every day or month in [range], including empty ones. */
     fun spendingTrend(amounts: Iterable<TimedAmount>, range: DateRange, zone: ZoneId): Trend =
         trend(amounts, TransactionType.EXPENSE, range, zone)
@@ -159,8 +167,7 @@ object StatsMath {
         range: DateRange,
         zone: ZoneId,
     ): Trend {
-        val days = ChronoUnit.DAYS.between(range.start, range.endExclusive)
-        val granularity = if (days <= MAX_DAILY_DAYS) TrendGranularity.DAY else TrendGranularity.MONTH
+        val granularity = granularityFor(range)
 
         fun bucket(date: LocalDate) =
             if (granularity == TrendGranularity.DAY) date else date.withDayOfMonth(1)

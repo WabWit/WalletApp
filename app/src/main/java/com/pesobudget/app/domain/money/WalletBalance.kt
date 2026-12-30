@@ -54,6 +54,22 @@ data class BalanceTotals(
     val incomingFees: Long = 0,
 )
 
+/** The two totals added line by line, as the balance formula adds them. */
+operator fun BalanceTotals.plus(other: BalanceTotals) = BalanceTotals(
+    income + other.income,
+    expense + other.expense,
+    outSourcePays + other.outSourcePays,
+    outDestinationPays + other.outDestinationPays,
+    incoming + other.incoming,
+    incomingFees + other.incomingFees,
+)
+
+/** A [LedgerEntry] and the moment (epoch millis) it is dated. */
+data class DatedLedgerEntry(val dateTime: Long, val entry: LedgerEntry)
+
+/** What a wallet held before any transaction. */
+data class WalletOpening(val walletId: Long, val initialBalance: Long)
+
 /** A transfer that would bring a wallet to exactly zero. */
 data class ZeroingTransfer(val fromWalletId: Long?, val toWalletId: Long?, val amount: Long)
 
@@ -68,6 +84,21 @@ object WalletBalance {
             totals.outDestinationPays +
             totals.incoming -
             totals.incomingFees
+
+    /**
+     * The balance as it stood at [cutoffMillis]: only entries dated before it count (an entry
+     * at exactly that moment does not). Everything still goes through [derive]. A cutoff past
+     * every entry gives today's balance.
+     */
+    fun deriveAt(
+        walletId: Long,
+        initialBalance: Long,
+        entries: Iterable<DatedLedgerEntry>,
+        cutoffMillis: Long,
+    ): Long = derive(
+        initialBalance,
+        totalsFor(walletId, entries.filter { it.dateTime < cutoffMillis }.map { it.entry }),
+    )
 
     /** In-memory equivalent of the SQL aggregates, used for previews and tests. */
     fun totalsFor(walletId: Long, entries: Iterable<LedgerEntry>): BalanceTotals {

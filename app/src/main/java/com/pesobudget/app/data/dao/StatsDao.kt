@@ -13,6 +13,8 @@ import com.pesobudget.app.data.entity.TagEntity
 import com.pesobudget.app.data.entity.TransactionEntity
 import com.pesobudget.app.data.entity.WalletEntity
 import com.pesobudget.app.data.entity.TransactionWithDetails
+import com.pesobudget.app.domain.model.FeePayer
+import com.pesobudget.app.domain.model.TransactionType
 import kotlinx.coroutines.flow.Flow
 
 data class PeriodTotals(val income: Long, val expense: Long, val fees: Long) {
@@ -31,6 +33,27 @@ data class CategoryTotal(
     val icon: String,
     val total: Long,
 )
+
+/** What a transaction does to wallet balances, and when. */
+data class LedgerTransactionRow(
+    val id: Long,
+    val type: TransactionType,
+    val dateTime: Long,
+    val walletId: Long?,
+    val toWalletId: Long?,
+    val amount: Long,
+    val feeAmount: Long,
+    val feePayer: FeePayer,
+)
+
+/** What one split pays out of, or into, its own wallet. */
+data class LedgerSplitRow(val transactionId: Long, val walletId: Long, val amount: Long)
+
+/** The visible splits of one tag, added up; see [StatsQuery.tagTotals]. */
+data class TagTotal(val tagId: Long, val name: String, val total: Long)
+
+/** The visible splits that have no tag at all; see [StatsQuery.untagged]. */
+data class UntaggedTotal(val count: Int, val total: Long)
 
 /**
  * Everything Statistics reads about a period. The queries are built by [StatsQuery] from a
@@ -69,6 +92,42 @@ interface StatsDao {
         """,
     )
     fun observeSplitCounts(start: Long, end: Long): Flow<SplitCounts>
+
+    /** Every transaction, as little as balances need; for net worth over time. */
+    @Query(
+        "SELECT id, type, dateTime, walletId, toWalletId, amount, feeAmount, feePayer FROM transactions",
+    )
+    fun observeLedgerTransactions(): Flow<List<LedgerTransactionRow>>
+
+    /** Every split, as little as balances need. */
+    @Query("SELECT transactionId, walletId, amount FROM transaction_splits")
+    fun observeLedgerSplits(): Flow<List<LedgerSplitRow>>
+
+    /** Visible splits per tag; see [StatsQuery.tagTotals]. */
+    @RawQuery(
+        observedEntities = [
+            TransactionEntity::class,
+            SplitEntity::class,
+            SplitTagCrossRef::class,
+            TagEntity::class,
+            CategoryEntity::class,
+            WalletEntity::class,
+        ],
+    )
+    fun observeTagTotals(query: SupportSQLiteQuery): Flow<List<TagTotal>>
+
+    /** Visible splits with no tag; see [StatsQuery.untagged]. */
+    @RawQuery(
+        observedEntities = [
+            TransactionEntity::class,
+            SplitEntity::class,
+            SplitTagCrossRef::class,
+            TagEntity::class,
+            CategoryEntity::class,
+            WalletEntity::class,
+        ],
+    )
+    fun observeUntagged(query: SupportSQLiteQuery): Flow<UntaggedTotal>
 
     /** Income or expense per category; see [StatsQuery.categoryTotals]. */
     @RawQuery(

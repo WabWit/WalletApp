@@ -415,10 +415,22 @@ category, tag, type) apply to all of them except the budgets and the balances.
   filter, minus those of the filtered figures (shown muted as "Excluded by filter" on the card).
   The card and Clear filters show for a non-default period as well, and Clear filters resets the
   period to This month along with the filters.
+  *By tag*: while a category filter is on, the card ends with the visible splits that pass every
+  filter added up per tag (`StatsQuery.tagTotals`, plus `untagged` for splits with none), biggest
+  first with "Untagged" among them, `TagBreakdown.of`; "No tags in this view" when no tag appears.
+  A split with several tags counts in each line, and income and expense splits add together.
   Budget health and the wallet comparison (balances) ignore every filter, the wallet one too. While
   a filter is active a *Filtered total* card (income, expense, net, matching and hidden counts)
   tops the screen, and when no visible split passes, "No splits match these filters" replaces the
   charts. History has its own saved filter (`history_filter`) and is not narrowed by it.
+- **Net worth** (last section): `NetWorth.trend` plots every wallet's balance, archived included,
+  at the end of each bucket of the range (days up to 62 days, months beyond; buckets that start
+  after now are dropped). Balances come from `WalletBalance.deriveAt`, which keeps the entries
+  dated before a cutoff and still calls `derive`: there is no second balance formula. Entries are
+  read with `StatsDao.observeLedger*` and added up per segment between buckets. A bucket that
+  reaches now has no cutoff, so the last point of a range with today is exactly the balances' net
+  worth, even with future-dated transactions. Only the range applies, never the filters
+  ("All wallets · range only"). Read-only: no schema, backup, CSV or balance change.
 - **Budget health** counts active budgets by `BudgetProgress.level`: under 80% on track, 80% up to
   100% warning, 100% or more over. Each budget is read in its own current period, not the chosen
   range, and, as everywhere in budgets, hidden expenses still count. The chips only show the

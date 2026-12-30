@@ -82,6 +82,32 @@ object StatsQuery {
         )
     }
 
+    /**
+     * What the visible splits that pass [filter] add up to for each tag on them, biggest first.
+     * A split with two tags counts in both, so the lines can add up to more than the total.
+     */
+    fun tagTotals(filter: TransactionFilter, window: EffectiveRange): SimpleSQLiteQuery {
+        val part = splits(filter, window, hidden = false)
+        return SimpleSQLiteQuery(
+            "SELECT tg.id AS tagId, tg.name AS name, SUM(s.amount) AS total $FROM_SPLITS " +
+                "INNER JOIN split_tag_cross_ref sx ON sx.splitId = s.id " +
+                "INNER JOIN tags tg ON tg.id = sx.tagId " +
+                "WHERE ${part.sql} GROUP BY tg.id ORDER BY total DESC, tg.name",
+            part.args.toTypedArray(),
+        )
+    }
+
+    /** How many visible splits that pass [filter] have no tag, and their sum. */
+    fun untagged(filter: TransactionFilter, window: EffectiveRange): SimpleSQLiteQuery {
+        val part = splits(filter, window, hidden = false)
+        return SimpleSQLiteQuery(
+            "SELECT COUNT(*) AS count, COALESCE(SUM(s.amount), 0) AS total $FROM_SPLITS " +
+                "WHERE ${part.sql} " +
+                "AND NOT EXISTS (SELECT 1 FROM split_tag_cross_ref ux WHERE ux.splitId = s.id)",
+            part.args.toTypedArray(),
+        )
+    }
+
     /** One row per visible split of one [type], for the trends and the summary figures. */
     fun amounts(
         filter: TransactionFilter,
